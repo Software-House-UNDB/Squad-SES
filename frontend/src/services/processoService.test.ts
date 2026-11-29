@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { AxiosError } from 'axios';
 import { api } from './api.ts';
+import { hashDoArquivo } from '../pages/NovoProcesso/pacote.ts';
 import {
+  ArquivoRepetidoError,
   corpoDoEstagiario,
   enviarProcesso,
+  esquecerDocumento,
   novaRetomada,
+  PacoteIncompletoError,
   UploadsIncompletosError,
   type DadosEnvio,
   type ExecutarUpload,
@@ -97,15 +102,28 @@ describe('corpoDoEstagiario', () => {
 
 describe('enviarProcesso', () => {
   let post: MockInstance<typeof api.post>;
+  let patch: MockInstance<typeof api.patch>;
+  let apagar: MockInstance<typeof api.delete>;
+  let get: MockInstance<typeof api.get>;
+  let proximoEstagiario: number;
+  let documentosNoServidor: { id: string; hashSha256: string; estagiarioId: string | null }[];
 
   beforeEach(() => {
     enviarDocumentoMock.mockReset();
-    enviarDocumentoMock.mockResolvedValue({ id: 'doc', hashSha256: 'h' });
+    enviarDocumentoMock.mockImplementation(async (_id, d) => ({
+      id: `doc-${d.tipo}-${d.estagiarioId ?? 'processo'}`,
+      hashSha256: 'h',
+    }));
+    proximoEstagiario = 1;
+    documentosNoServidor = [];
     post = vi.spyOn(api, 'post').mockImplementation(async (url: string) => {
       if (url === '/processos') return { data: { id: 'p1' } };
-      if (url === '/processos/p1/estagiarios') return { data: { id: 'e1' } };
+      if (url === '/processos/p1/estagiarios') return { data: { id: `e${proximoEstagiario++}` } };
       return { data: {} };
     });
+    patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: {} });
+    apagar = vi.spyOn(api, 'delete').mockResolvedValue({ data: {} });
+    get = vi.spyOn(api, 'get').mockImplementation(async () => ({ data: documentosNoServidor }));
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -143,8 +161,10 @@ describe('enviarProcesso', () => {
 
     expect(post.mock.calls.map(([url]) => url)).not.toContain('/processos/p1/enviar');
     expect(retomada.processoId).toBe('p1');
-    expect(retomada.estagiarioIds).toEqual({ '52998224725': 'e1' });
-    expect([...retomada.enviados].sort()).toEqual(
+    expect(Object.fromEntries(Object.entries(retomada.estagiarios).map(([cpf, e]) => [cpf, e.id]))).toEqual({
+      '52998224725': 'e1',
+    });
+    expect([...retomada.enviados.keys()].sort()).toEqual(
       ['529.982.247-25|documento_pessoal', 'lista_indicados', 'plano_atividades'].sort(),
     );
   });
@@ -161,5 +181,175 @@ describe('enviarProcesso', () => {
     expect(post.mock.calls.map(([url]) => url)).toEqual(['/processos/p1/enviar']);
     expect(enviarDocumentoMock).toHaveBeenCalledTimes(1);
     expect(enviarDocumentoMock.mock.calls[0][1].tipo).toBe('plano_atividades');
+  });
+
+  describe('edições depois de uma falha parcial', () => {
+    /** Primeira tentativa: tudo sobe, menos a apólice. Devolve a retomada para a segunda tentativa. */
+    async function comFalhaNaApolice(d: DadosEnvio) {
+      enviarDocumentoMock.mockImplementation(async (_id, doc) => {
+        if (doc.tipo === 'apolice') throw new Error('sem rede');
+        return { id: `doc-${doc.tipo}-${doc.estagiarioId ?? 'processo'}`, hashSha256: 'h' };
+      });
+      const retomada = novaRetomada();
+      await expect(enviarProcesso(d, retomada, executar)).rejects.toBeInstanceOf(UploadsIncompletosError);
+      // Daqui em diante os envios funcionam.
+      enviarDocumentoMock.mockImplementation(async (_id, doc) => ({
+        id: `novo-${doc.tipo}-${doc.estagiarioId ?? 'processo'}`,
+        hashSha256: 'h',
+      }));
+      post.mockClear();
+      enviarDocumentoMock.mockClear();
+      return retomada;
+    }
+
+    it('dados do processo e do estagiário editados vão por PATCH, sem recriar nada', async () => {
+      const d = dados();
+      const retomada = await comFalhaNaApolice(d);
+
+      const editado: DadosEnvio = {
+        ...d,
+        processo: { ...d.processo, supervisorNome: 'João' },
+        estagiarios: [{ ...ana, curso: 'Fisioterapia' }],
+      };
+      await enviarProcesso(editado, retomada, executar);
+
+      expect(patch.mock.calls.map(([url]) => url)).toEqual(['/processos/p1', '/processos/p1/estagiarios/e1']);
+      expect(patch.mock.calls[0][1]).toMatchObject({ supervisorNome: 'João' });
+      expect(patch.mock.calls[1][1]).toMatchObject({ curso: 'Fisioterapia' });
+      expect(post.mock.calls.map(([url]) => url)).toEqual(['/processos/p1/enviar']);
+    });
+
+    it('sem edição não faz PATCH', async () => {
+      const d = dados();
+      const retomada = await comFalhaNaApolice(d);
+      await enviarProcesso(d, retomada, executar);
+      expect(patch).not.toHaveBeenCalled();
+      expect(apagar).not.toHaveBeenCalled();
+    });
+
+    it('arquivo trocado depois de enviado: apaga o documento antigo antes de subir o novo', async () => {
+      const d = dados();
+      const retomada = await comFalhaNaApolice(d);
+
+      esquecerDocumento(retomada, 'plano_atividades');
+      const ordem: string[] = [];
+      apagar.mockImplementation(async (url: string) => {
+        ordem.push(`DELETE ${url}`);
+        return { data: {} };
+      });
+      enviarDocumentoMock.mockImplementation(async (_id, doc) => {
+        ordem.push(`UPLOAD ${doc.tipo}`);
+        return { id: `novo-${doc.tipo}`, hashSha256: 'h' };
+      });
+      await enviarProcesso(
+        { ...d, arquivos: { ...d.arquivos, plano_atividades: pdf('plano-novo.pdf') } },
+        retomada,
+        executar,
+      );
+
+      expect(ordem.slice(0, 2)).toEqual([
+        'DELETE /processos/p1/documentos/doc-plano_atividades-processo',
+        'UPLOAD plano_atividades',
+      ]);
+      expect(retomada.aApagar.size).toBe(0);
+    });
+
+    it('estagiário removido: apaga os documentos dele e depois ele, e o /enviar não trava', async () => {
+      const bia: EstagiarioForm = { ...ana, nome: 'Bia', cpf: '111.444.777-35', email: 'bia@teste.com' };
+      const d = dados();
+      d.estagiarios = [ana, bia];
+      d.arquivos['111.444.777-35|documento_pessoal'] = pdf('bia.pdf');
+      const retomada = await comFalhaNaApolice(d);
+      expect(Object.keys(retomada.estagiarios)).toHaveLength(2);
+
+      // A Bia sai da tela; um documento dela ficou no servidor sem a tela saber o id.
+      documentosNoServidor = [
+        { id: 'doc-da-bia', hashSha256: 'x', estagiarioId: 'e2' },
+        { id: 'doc-da-ana', hashSha256: 'y', estagiarioId: 'e1' },
+      ];
+      esquecerDocumento(retomada, '111.444.777-35|documento_pessoal');
+      await enviarProcesso({ ...d, estagiarios: [ana] }, retomada, executar);
+
+      const apagados = apagar.mock.calls.map(([url]) => url);
+      expect(apagados).toEqual([
+        '/processos/p1/documentos/doc-documento_pessoal-e2',
+        '/processos/p1/documentos/doc-da-bia',
+        '/processos/p1/estagiarios/e2',
+      ]);
+      expect(Object.keys(retomada.estagiarios)).toEqual(['52998224725']);
+      expect(post.mock.calls.map(([url]) => url)).toContain('/processos/p1/enviar');
+    });
+
+    it('CPF trocado: o estagiário antigo sai do servidor e o novo é criado', async () => {
+      const d = dados();
+      const retomada = await comFalhaNaApolice(d);
+
+      const novoCpf = '111.444.777-35';
+      const trocado: DadosEnvio = {
+        ...d,
+        estagiarios: [{ ...ana, cpf: novoCpf }],
+        arquivos: {
+          ...d.arquivos,
+          [`${novoCpf}|documento_pessoal`]: pdf('pessoal.pdf'),
+        },
+      };
+      esquecerDocumento(retomada, '529.982.247-25|documento_pessoal');
+      await enviarProcesso(trocado, retomada, executar);
+
+      expect(apagar.mock.calls.map(([url]) => url)).toContain('/processos/p1/estagiarios/e1');
+      expect(post.mock.calls.map(([url]) => url)).toContain('/processos/p1/estagiarios');
+      expect(Object.keys(retomada.estagiarios)).toEqual(['11144477735']);
+      const documentoPessoal = enviarDocumentoMock.mock.calls.find(([, doc]) => doc.tipo === 'documento_pessoal');
+      expect(documentoPessoal?.[1].estagiarioId).toBe('e2');
+    });
+  });
+
+  describe('arquivo que já chegou ao servidor', () => {
+    it('409 na nova tentativa conta como enviado e guarda o id do documento', async () => {
+      const arquivo = pdf('apolice.pdf');
+      const hash = await hashDoArquivo(arquivo);
+      if (!hash) return; // sem WebCrypto neste ambiente não há como achar o documento pelo hash
+      documentosNoServidor = [{ id: 'doc-que-ja-subiu', hashSha256: hash, estagiarioId: null }];
+      enviarDocumentoMock.mockImplementation(async (_id, doc) => {
+        if (doc.tipo === 'apolice') throw new ArquivoRepetidoError();
+        return { id: `doc-${doc.tipo}`, hashSha256: 'h' };
+      });
+      const retomada = novaRetomada();
+      const d = dados();
+      d.arquivos.apolice = arquivo;
+
+      await enviarProcesso(d, retomada, executar);
+
+      expect(retomada.enviados.get('apolice')).toBe('doc-que-ja-subiu');
+      expect(post.mock.calls.map(([url]) => url)).toContain('/processos/p1/enviar');
+      expect(get).toHaveBeenCalledWith('/processos/p1/documentos');
+    });
+
+    it('409 sem documento igual no servidor continua sendo falha do slot', async () => {
+      documentosNoServidor = [];
+      enviarDocumentoMock.mockImplementation(async (_id, doc) => {
+        if (doc.tipo === 'apolice') throw new ArquivoRepetidoError();
+        return { id: `doc-${doc.tipo}`, hashSha256: 'h' };
+      });
+      await expect(enviarProcesso(dados(), novaRetomada(), executar)).rejects.toBeInstanceOf(
+        UploadsIncompletosError,
+      );
+    });
+  });
+
+  it('400 pacote_incompleto vira PacoteIncompletoError com os motivos da API', async () => {
+    post.mockImplementation(async (url: string) => {
+      if (url === '/processos') return { data: { id: 'p1' } };
+      if (url === '/processos/p1/estagiarios') return { data: { id: 'e1' } };
+      throw new AxiosError('bad', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 400,
+        data: { erro: 'pacote_incompleto', pendencias: [{ campo: 'apolice', motivo: 'Apólice não anexado(a)' }] },
+      } as never);
+    });
+
+    const erro = await enviarProcesso(dados(), novaRetomada(), executar).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(PacoteIncompletoError);
+    expect((erro as PacoteIncompletoError).pendencias).toEqual(['Apólice não anexado(a)']);
   });
 });

@@ -6,7 +6,9 @@ import Toast from '../../components/ui/Toast.tsx';
 import {
   ArquivoRepetidoError,
   enviarProcesso,
+  esquecerDocumento,
   novaRetomada,
+  PacoteIncompletoError,
   UploadsIncompletosError,
 } from '../../services/processoService.ts';
 import type { Arquivo } from './ArquivoSlot.tsx';
@@ -138,7 +140,7 @@ export default function NovoProcesso() {
   /** O arquivo do slot mudou ou saiu: aborta o envio em andamento e esquece o estado de envio dele. */
   function esquecerEnvio(chave: string) {
     uploads.limpar(chave);
-    retomada.current.enviados.delete(chave);
+    esquecerDocumento(retomada.current, chave);
   }
 
   async function anexar(chave: string, arquivo: File) {
@@ -195,7 +197,9 @@ export default function NovoProcesso() {
           ? MSG_UPLOADS_INCOMPLETOS
           : e instanceof ArquivoRepetidoError
             ? MSG_ARQUIVO_REPETIDO
-            : MSG_ERRO_ENVIO,
+            : e instanceof PacoteIncompletoError && e.pendencias.length > 0
+              ? `O servidor ainda aponta pendências: ${e.pendencias.join('; ')}.`
+              : MSG_ERRO_ENVIO,
       );
     }
   }
