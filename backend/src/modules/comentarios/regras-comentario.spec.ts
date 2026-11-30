@@ -1,6 +1,10 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Perfil, StatusProcesso, TipoComentario } from '../../generated/prisma/enums.js';
-import { exigirPodeComentar } from './regras-comentario.js';
+import {
+  comentarioVisivel,
+  exigirPodeComentar,
+  filtroDeVisibilidade,
+} from './regras-comentario.js';
 
 const TODOS_STATUS = Object.values(StatusProcesso);
 const TODOS_TIPOS = Object.values(TipoComentario);
@@ -108,3 +112,73 @@ function lanca(fn: () => unknown): boolean {
     return true;
   }
 }
+
+// Decisão do TL (review do #56, 23/11; confirmada no #84): a pendência só fica visível para o
+// representante depois da devolução. Enquanto a coordenação analisa, as anotações dela são
+// rascunho: ela pode mudar de ideia, e a UNDB não deve começar a corrigir algo que talvez nem
+// seja devolvido. A coordenação sempre vê tudo.
+const STATUS_EM_ANALISE_DA_SES: StatusProcesso[] = ['enviado', 'em_analise'];
+
+describe('comentarioVisivel', () => {
+  describe('coordenação SES', () => {
+    it.each(TODOS_TIPOS.flatMap((tipo) => TODOS_STATUS.map((status) => [tipo, status] as const)))(
+      'vê %s com o processo em %s',
+      (tipo, status) => {
+        expect(comentarioVisivel(Perfil.COORDENACAO_SES, tipo, status)).toBe(true);
+      },
+    );
+  });
+
+  describe('representante da UNDB', () => {
+    it.each(
+      (['pendencia', 'observacao'] as const).flatMap((tipo) =>
+        STATUS_EM_ANALISE_DA_SES.map((status) => [tipo, status] as const),
+      ),
+    )('não vê %s com o processo em %s (rascunho da coordenação)', (tipo, status) => {
+      expect(comentarioVisivel(Perfil.REPRESENTANTE_UNDB, tipo, status)).toBe(false);
+    });
+
+    it.each(
+      (['pendencia', 'observacao'] as const).flatMap((tipo) =>
+        fora(STATUS_EM_ANALISE_DA_SES).map((status) => [tipo, status] as const),
+      ),
+    )('vê %s com o processo em %s (depois da devolução)', (tipo, status) => {
+      expect(comentarioVisivel(Perfil.REPRESENTANTE_UNDB, tipo, status)).toBe(true);
+    });
+
+    it.each(TODOS_STATUS)('sempre vê as próprias respostas (processo em %s)', (status) => {
+      expect(comentarioVisivel(Perfil.REPRESENTANTE_UNDB, 'resposta', status)).toBe(true);
+    });
+  });
+});
+
+describe('filtroDeVisibilidade', () => {
+  it('coordenação: sem filtro', () => {
+    expect(filtroDeVisibilidade(Perfil.COORDENACAO_SES)).toEqual({});
+  });
+
+  it('representante: resposta sempre, o resto só fora de enviado e em_analise', () => {
+    expect(filtroDeVisibilidade(Perfil.REPRESENTANTE_UNDB)).toEqual({
+      OR: [{ tipo: 'resposta' }, { processo: { status: { notIn: ['enviado', 'em_analise'] } } }],
+    });
+  });
+
+  it('a condição vale no próprio SQL da listagem, então não há janela entre ler o status e ler os comentários', () => {
+    // O filtro atravessa a relação com o processo: o status é avaliado na mesma consulta.
+    const { OR } = filtroDeVisibilidade(Perfil.REPRESENTANTE_UNDB);
+
+    expect(OR?.some((condicao) => 'processo' in condicao)).toBe(true);
+  });
+
+  it('é coerente com comentarioVisivel: os mesmos status ficam escondidos', () => {
+    const escondidos = TODOS_STATUS.filter(
+      (status) => !comentarioVisivel(Perfil.REPRESENTANTE_UNDB, 'pendencia', status),
+    );
+    const { OR } = filtroDeVisibilidade(Perfil.REPRESENTANTE_UNDB);
+    const porStatus = OR?.find((condicao) => 'processo' in condicao) as {
+      processo: { status: { notIn: StatusProcesso[] } };
+    };
+
+    expect(porStatus.processo.status.notIn).toEqual(escondidos);
+  });
+});

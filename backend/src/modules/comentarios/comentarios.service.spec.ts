@@ -368,10 +368,10 @@ describe('ComentariosService.listarDoDocumento', () => {
     const lista = [{ id: 'a' }, { id: 'b' }];
     tx.comentario.findMany.mockResolvedValue(lista);
 
-    const resultado = await service.listarDoDocumento(PROCESSO, DOCUMENTO, REPRESENTANTE);
+    const resultado = await service.listarDoDocumento(PROCESSO, DOCUMENTO, COORDENACAO);
 
     expect(resultado).toBe(lista);
-    expect(processos.garantirAcesso).toHaveBeenCalledWith(PROCESSO, REPRESENTANTE);
+    expect(processos.garantirAcesso).toHaveBeenCalledWith(PROCESSO, COORDENACAO);
     expect(tx.comentario.findMany).toHaveBeenCalledWith({
       where: { processoId: PROCESSO, documentoId: DOCUMENTO },
       select: expect.objectContaining({
@@ -379,6 +379,43 @@ describe('ComentariosService.listarDoDocumento', () => {
       }),
       orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
     });
+  });
+
+  it('representante: a consulta esconde pendência e observação enquanto a SES analisa (enviado, em_analise)', async () => {
+    const { tx, service } = montar();
+
+    await service.listarDoDocumento(PROCESSO, DOCUMENTO, REPRESENTANTE);
+
+    expect(tx.comentario.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          processoId: PROCESSO,
+          documentoId: DOCUMENTO,
+          OR: [
+            { tipo: 'resposta' },
+            { processo: { status: { notIn: ['enviado', 'em_analise'] } } },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('coordenação: vê tudo, sem condição de visibilidade', async () => {
+    const { tx, service } = montar();
+
+    await service.listarDoDocumento(PROCESSO, DOCUMENTO, COORDENACAO);
+
+    const { where } = tx.comentario.findMany.mock.calls[0][0];
+    expect(where).toEqual({ processoId: PROCESSO, documentoId: DOCUMENTO });
+  });
+
+  it('o filtro não derruba as condições de escopo: processo e documento continuam na consulta', async () => {
+    const { tx, service } = montar();
+
+    await service.listarDoDocumento(PROCESSO, DOCUMENTO, REPRESENTANTE);
+
+    const { where } = tx.comentario.findMany.mock.calls[0][0];
+    expect(where).toMatchObject({ processoId: PROCESSO, documentoId: DOCUMENTO });
   });
 
   it('o autor nunca expõe e-mail nem hash de senha', async () => {
@@ -427,6 +464,24 @@ describe('ComentariosService.listarDoProcesso', () => {
       select: expect.any(Object),
       orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
     });
+  });
+
+  it('representante: a lista do processo também esconde pendência e observação durante a análise', async () => {
+    const { tx, service } = montar();
+
+    await service.listarDoProcesso(PROCESSO, REPRESENTANTE);
+
+    expect(tx.comentario.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          processoId: PROCESSO,
+          OR: [
+            { tipo: 'resposta' },
+            { processo: { status: { notIn: ['enviado', 'em_analise'] } } },
+          ],
+        },
+      }),
+    );
   });
 
   it('404 sem acesso ao processo', async () => {

@@ -74,6 +74,24 @@ const percentil = (valores, p) => {
   return ordenado[Math.min(ordenado.length - 1, Math.floor((p / 100) * ordenado.length))];
 };
 
+// O script cria usuários, processos e documentos direto no banco e não apaga nada (a auditoria é
+// append-only). Muita gente tem a URL do Neon de staging no backend/.env: recusa host que não seja
+// local, como o test/integracao/ambiente.ts. Outro host só com STRESS_HOST_PERMITIDO igual a ele,
+// de propósito.
+if (!process.env.DATABASE_URL) {
+  console.error('Defina DATABASE_URL com um Postgres local e descartável (ex.: .../ses_stress).');
+  process.exit(1);
+}
+const HOSTS_LOCAIS = ['localhost', '127.0.0.1', '[::1]', '::1', 'postgres'];
+const hostDoBanco = new URL(process.env.DATABASE_URL).hostname;
+if (!HOSTS_LOCAIS.includes(hostDoBanco) && process.env.STRESS_HOST_PERMITIDO !== hostDoBanco) {
+  console.error(
+    `DATABASE_URL aponta para "${hostDoBanco}". O estresse só roda em banco local e descartável ` +
+      '(defina STRESS_HOST_PERMITIDO com esse host se for mesmo um banco descartável).',
+  );
+  process.exit(1);
+}
+
 const banco = new Client({ connectionString: process.env.DATABASE_URL });
 await banco.connect();
 
@@ -172,7 +190,12 @@ try {
     CONCORRENCIA,
   );
   checar(listagens.every((r) => r.status === 200), 'todas respondem 200');
-  checar(listagens.every((r) => r.corpo.length === N_RAJADA), `todas veem os ${N_RAJADA} comentários`);
+  // Processo em em_analise: a coordenação vê tudo; o representante, nenhuma pendência/observação
+  // (rascunho da SES, decisão do TL), e todos os 300 comentários desta rajada são desses tipos.
+  const deCoordenacao = listagens.filter((_, i) => (i % 2 === 0 ? i % 4 === 0 : i % 4 === 1));
+  const deRepresentante = listagens.filter((_, i) => !(i % 2 === 0 ? i % 4 === 0 : i % 4 === 1));
+  checar(deCoordenacao.every((r) => r.corpo.length === N_RAJADA), `a coordenação vê os ${N_RAJADA} comentários`);
+  checar(deRepresentante.every((r) => r.corpo.length === 0), 'o representante não vê nenhum deles (processo em em_analise)');
   const lista = listagens[0].corpo;
   checar(
     lista.every((c, i) => i === 0 || lista[i - 1].criadoEm <= c.criadoEm),
@@ -287,6 +310,65 @@ try {
   }
   const doColega = await comentar(colega, procA, docA, 'resposta', 'respondo pelo colega da mesma IES');
   checar(doColega.status === 201, `colega da mesma instituição responde no processo do outro (RF-03): 201 (${doColega.status})`);
+
+  // --- 4b. Visibilidade: a pendência só vale para a UNDB depois da devolução -----------------------------------
+  // Decisão do TL (review do #56): enquanto a SES analisa (enviado, em_analise) as anotações dela
+  // são rascunho. O representante vê só as respostas; a coordenação sempre vê tudo.
+  console.log('\n4b. Visibilidade por status (representante x coordenação, no banco real)');
+  const procVis = await novoProcesso('em_analise');
+  const docVis = await novoDocumento(procVis);
+  const mudarStatus = (status) =>
+    banco.query('UPDATE processos SET status = $1::status_processo WHERE id = $2', [status, procVis]);
+  await comentar(coord, procVis, docVis, 'pendencia', 'apólice vencida');
+  await comentar(coord, procVis, docVis, 'observacao', 'conferir o CPF');
+  await mudarStatus('pendencia');
+  await comentar(rep, procVis, docVis, 'resposta', 'apólice nova enviada');
+  const tiposDe = (r) => r.corpo.map((c) => c.tipo).sort().join(',');
+  const TUDO = 'observacao,pendencia,resposta';
+  for (const status of statuses) {
+    await mudarStatus(status);
+    const escondido = ['enviado', 'em_analise'].includes(status);
+    const [repDoc, repProc, coordDoc, coordProc, colegaDoc] = await Promise.all([
+      chamar('GET', noDocumento(procVis, docVis), { token: rep }),
+      chamar('GET', doProcesso(procVis), { token: rep }),
+      chamar('GET', noDocumento(procVis, docVis), { token: coord }),
+      chamar('GET', doProcesso(procVis), { token: coord }),
+      chamar('GET', noDocumento(procVis, docVis), { token: colega }),
+    ]);
+    const esperadoRep = escondido ? 'resposta' : TUDO;
+    checar(
+      repDoc.status === 200 && tiposDe(repDoc) === esperadoRep && repProc.status === 200 && tiposDe(repProc) === esperadoRep,
+      `representante em ${status}: vê "${esperadoRep}" na lista do documento e na do processo (doc: ${tiposDe(repDoc)} | proc: ${tiposDe(repProc)})`,
+    );
+    checar(tiposDe(colegaDoc) === esperadoRep, `colega da mesma IES em ${status}: mesma visão do representante (${tiposDe(colegaDoc)})`);
+    checar(
+      tiposDe(coordDoc) === TUDO && tiposDe(coordProc) === TUDO,
+      `coordenação em ${status}: sempre vê tudo (${tiposDe(coordDoc)})`,
+    );
+  }
+  // A condição vale no próprio SQL da listagem. Alterna o status enquanto o representante lê:
+  // cada resposta tem que ser um retrato consistente ("resposta" ou os 3), nunca algo no meio.
+  let alternando = true;
+  const alternador = (async () => {
+    let i = 0;
+    while (alternando) {
+      await mudarStatus(i++ % 2 === 0 ? 'enviado' : 'pendencia');
+      await esperar(5);
+    }
+  })();
+  const leituras = await emLotes(
+    Array.from({ length: 200 }, (_, i) => () =>
+      chamar('GET', i % 2 === 0 ? noDocumento(procVis, docVis) : doProcesso(procVis), { token: rep }),
+    ),
+    CONCORRENCIA,
+  );
+  alternando = false;
+  await alternador;
+  const retratos = contar(leituras.map((r) => (r.status === 200 ? tiposDe(r) : `HTTP ${r.status}`)));
+  checar(
+    Object.keys(retratos).every((k) => k === 'resposta' || k === TUDO),
+    `200 leituras com o status mudando: só retratos consistentes (${JSON.stringify(retratos)})`,
+  );
 
   // --- 5. Corrida: comentar enquanto o representante apaga o mesmo documento -----------------------------------
   console.log(`\n5. Corrida: ${N_DOCUMENTOS_CORRIDA} documentos apagados enquanto a coordenação comenta neles`);

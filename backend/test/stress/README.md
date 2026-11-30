@@ -29,3 +29,9 @@ JWT_ACCESS_SECRET=<o mesmo da API> node backend/test/stress/comentarios.stress.m
 
 Parâmetros: `SEED_SENHA`, `STRESS_API`, `STRESS_COMENTARIOS`, `STRESS_CORRIDA_DOCUMENTOS`,
 `STRESS_PICO`, `STRESS_CONCORRENCIA`. Sem `JWT_ACCESS_SECRET`, os ataques com JWT forjado são pulados.
+
+**Trava de banco:** o script cria usuários, processos e documentos direto no banco e não apaga
+nada (a auditoria é append-only). Por isso ele recusa um `DATABASE_URL` cujo host não seja local
+(`localhost`, `127.0.0.1`, `::1`, `postgres`), para não sujar o Neon de staging se o `backend/.env`
+estiver carregado por engano. Para usar de propósito um banco remoto descartável, defina
+`STRESS_HOST_PERMITIDO` com o host exato (mesmo critério do `test/integracao/ambiente.ts`).

@@ -11,7 +11,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { ProcessosService } from '../processos/processos.service.js';
 import { CriarComentarioDto } from './dto/comentario.dto.js';
-import { exigirPodeComentar } from './regras-comentario.js';
+import { exigirPodeComentar, filtroDeVisibilidade } from './regras-comentario.js';
 
 // O que sai na API. O autor mostra só id, nome e perfil: nunca e-mail nem hash de senha.
 const COMENTARIO = {
@@ -117,7 +117,7 @@ export class ComentariosService {
     await this.processos.garantirAcesso(processoId, usuario);
     await this.garantirDocumento(this.prisma, processoId, documentoId);
     return this.prisma.comentario.findMany({
-      where: { processoId, documentoId },
+      where: { processoId, documentoId, ...filtroDeVisibilidade(usuario.perfil) },
       select: COMENTARIO,
       orderBy: ORDEM,
     });
@@ -127,7 +127,7 @@ export class ComentariosService {
   async listarDoProcesso(processoId: string, usuario: UsuarioAutenticado) {
     await this.processos.garantirAcesso(processoId, usuario);
     return this.prisma.comentario.findMany({
-      where: { processoId },
+      where: { processoId, ...filtroDeVisibilidade(usuario.perfil) },
       select: COMENTARIO,
       orderBy: ORDEM,
     });
