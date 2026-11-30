@@ -70,6 +70,17 @@
   font-size: 13px;
 }
 
+.processos-filtros__exportar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.processos-filtros__erro {
+  color: var(--color-danger, #dc2626);
+  font-size: 13px;
+}
+
 .processos-paginacao {
   display: flex;
   align-items: center;
