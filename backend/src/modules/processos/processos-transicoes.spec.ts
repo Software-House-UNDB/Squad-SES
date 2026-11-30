@@ -159,6 +159,28 @@ describe('ProcessosService: transições permitidas', () => {
     });
   });
 
+  it.each([StatusProcesso.rascunho, StatusProcesso.pendencia])(
+    'o envio a partir de %s grava enviadoEm (início da rodada de análise)',
+    async (de) => {
+      const { service, atual } = montar({ status: de });
+      const antes = Date.now();
+
+      await service.enviar('p1', REPRESENTANTE);
+
+      const enviadoEm = (atual() as { enviadoEm?: Date } | undefined)?.enviadoEm;
+      expect(enviadoEm).toBeInstanceOf(Date);
+      expect(enviadoEm!.getTime()).toBeGreaterThanOrEqual(antes);
+    },
+  );
+
+  it('as transições da coordenação não mexem em enviadoEm', async () => {
+    const { tx, service } = montar({ status: StatusProcesso.enviado });
+
+    await service.iniciarAnalise('p1', COORDENACAO);
+
+    expect(tx.processo.updateMany.mock.calls[0][0].data).not.toHaveProperty('enviadoEm');
+  });
+
   it('o reenvio mantém o motivo da pendência', async () => {
     const { service, atual } = montar({
       status: StatusProcesso.pendencia,

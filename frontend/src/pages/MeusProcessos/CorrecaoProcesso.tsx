@@ -8,6 +8,7 @@ import Modal from '../../components/ui/Modal.tsx';
 import Toast, { type ToastVariant } from '../../components/ui/Toast.tsx';
 import {
   buscarProcessoParaAnalise,
+  comentarDocumento,
   ProcessoNaoEncontradoError,
   reenviarProcesso,
   substituirDocumento,
@@ -26,7 +27,7 @@ import {
   STATUS_PROCESSO_VARIANT,
   type StatusProcesso,
 } from '../../domain/processo.ts';
-import { hashDoArquivo, MSG_ARQUIVO_REPETIDO, validarArquivo } from '../NovoProcesso/pacote.ts';
+import { MSG_ARQUIVO_REPETIDO, validarArquivo } from '../NovoProcesso/pacote.ts';
 import '../AnaliseProcesso/analiseProcesso.css';
 import RetornoSES from '../AnaliseProcesso/RetornoSES.tsx';
 import DocumentoCorrecao from './DocumentoCorrecao.tsx';
@@ -162,15 +163,23 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
 
     setOcupado(true);
     try {
-      const hash = await hashDoArquivo(arquivo);
-      const atualizado = await substituirDocumento(id, docId, {
-        nomeArquivo: arquivo.name,
-        tamanhoBytes: arquivo.size,
-        ...(hash ? { hashSha256: hash } : {}),
-      });
-      aplicar(atualizado);
+      aplicar(await substituirDocumento(id, docId, arquivo));
     } catch (e) {
       erroDoDoc(docId, mensagemDe(e, MSG_ERRO_ENVIO));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function responder(docId: string, texto: string): Promise<boolean> {
+    erroDoDoc(docId, null);
+    setOcupado(true);
+    try {
+      aplicar(await comentarDocumento(id, docId, 'resposta', texto));
+      return true;
+    } catch (e) {
+      erroDoDoc(docId, mensagemDe(e, 'Não foi possível enviar a resposta. Tente de novo.'));
+      return false;
     } finally {
       setOcupado(false);
     }
@@ -255,6 +264,7 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
                     ocupado={ocupado}
                     erro={errosDoc[d.id]}
                     onSubstituir={(arquivo) => substituir(d.id, arquivo)}
+                    onResponder={(texto) => responder(d.id, texto)}
                   />
                 ))}
               </ul>

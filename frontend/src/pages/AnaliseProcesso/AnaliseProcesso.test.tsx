@@ -6,6 +6,7 @@ import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
 import * as servico from '../../services/analiseService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
+import { reiniciarServidorFalso, usarServidorFalso } from '../../test/servidorFalsoAnalise.ts';
 import AnaliseProcesso from './AnaliseProcesso.tsx';
 
 vi.mock('../../services/analiseService.ts', async (original) => {
@@ -39,7 +40,8 @@ describe('AnaliseProcesso — id hostil na URL', () => {
   beforeEach(() => {
     clearSession();
     queryClient.clear();
-    servico.reiniciarBaseDeExemplo();
+    reiniciarServidorFalso();
+    usarServidorFalso();
   });
 
   it.each(['__proto__', 'constructor', 'toString'])('id "%s" é processo não encontrado, sem quebrar a tela', async (id) => {
@@ -63,12 +65,12 @@ describe('AnaliseProcesso — id hostil na URL', () => {
       </Routes>,
       '/gerenciamento/processos/em-analise',
     );
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(screen.getByRole('button', { name: /Devolver com pendência/ }));
     expect(screen.getByText('A UNDB precisará corrigir e reenviar:')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('link', { name: 'ir para outro processo' }));
-    await screen.findByRole('heading', { name: 'Processo 2026/014' });
+    await screen.findByRole('heading', { name: 'Processo DEMO' });
     expect(screen.queryByText('A UNDB precisará corrigir e reenviar:')).not.toBeInTheDocument();
   });
 });
@@ -77,13 +79,14 @@ describe('AnaliseProcesso', () => {
   beforeEach(() => {
     clearSession();
     queryClient.clear();
-    servico.reiniciarBaseDeExemplo();
+    reiniciarServidorFalso();
+    usarServidorFalso();
     vi.mocked(servico.concluirAnalise).mockClear();
   });
 
   it('abre um processo enviado e só libera as decisões depois de iniciar a análise', async () => {
     abrir('demo');
-    expect(await screen.findByRole('heading', { name: 'Processo 2026/014' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Processo DEMO' })).toBeInTheDocument();
     expect(screen.getAllByText('Enviado').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     // O aviso aparece uma vez, no resumo; os documentos não o repetem.
@@ -101,7 +104,7 @@ describe('AnaliseProcesso', () => {
 
   it('mostra metadados e hash do documento selecionado', async () => {
     abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(naLista(/Plano de atividades/));
     expect(screen.getByText('plano-atividades.pdf')).toBeInTheDocument();
     expect(screen.getByText(/^[0-9a-f]{64}$/)).toBeInTheDocument();
@@ -109,7 +112,7 @@ describe('AnaliseProcesso', () => {
 
   it('pendência sem comentário é recusada e nada muda', async () => {
     abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(naLista(/Documentos pessoais.*Ana|Ana Souza/));
     await userEvent.click(botao('Apontar pendência'));
     await userEvent.type(screen.getByLabelText('Comentário da pendência'), '   ');
@@ -120,7 +123,7 @@ describe('AnaliseProcesso', () => {
 
   it('registra pendência comentada e mostra o comentário no documento', async () => {
     abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(naLista(/Ana Souza/));
     await userEvent.click(botao('Apontar pendência'));
     await userEvent.type(screen.getByLabelText('Comentário da pendência'), 'CPF ilegível');
@@ -132,7 +135,7 @@ describe('AnaliseProcesso', () => {
 
   it('aprovar o processo só habilita com todos aprovados e pede confirmação', async () => {
     abrir('demo');
-    await screen.findByRole('heading', { name: 'Processo 2026/014' });
+    await screen.findByRole('heading', { name: 'Processo DEMO' });
     await userEvent.click(botao('Iniciar análise'));
     await screen.findByRole('button', { name: 'Aprovar documento' });
     expect(botao('Aprovar processo')).toBeDisabled();
@@ -146,27 +149,82 @@ describe('AnaliseProcesso', () => {
     await userEvent.click(botao('Aprovar processo'));
     const dialogo = await screen.findByRole('dialog');
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar aprovação' }));
-    // Fica em `aprovado` (RF-07): o sistema gera os TCEs antes de virar aguardando_assinaturas.
-    expect(await screen.findByText(/o sistema gera os TCEs/i)).toBeInTheDocument();
+    // Fica em `aprovado` (RF-07): a coordenação gera os TCEs antes de iniciar as assinaturas.
+    expect((await screen.findAllByText(/gere os TCEs e inicie as assinaturas no quadro/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText('Aguardando assinaturas')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprovar processo' })).not.toBeInTheDocument();
   });
 
   it('devolver com pendência só habilita com ao menos uma pendência', async () => {
-    abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
-    expect(botao('Devolver com pendência')).toBeEnabled();
+    abrir('demo');
+    await screen.findByRole('heading', { name: 'Processo DEMO' });
+    await userEvent.click(botao('Iniciar análise'));
+    await screen.findByRole('button', { name: 'Aprovar documento' });
+    expect(botao('Devolver com pendência')).toBeDisabled();
 
-    // Aprovar a apólice (única pendência) desfaz a pendência.
     await userEvent.click(naLista(/Apólice de seguro/));
-    await userEvent.click(botao('Aprovar documento'));
-    await waitFor(() => expect(botao('Devolver com pendência')).toBeDisabled());
+    await userEvent.click(botao('Apontar pendência'));
+    await userEvent.type(screen.getByLabelText('Comentário da pendência'), 'Apólice vencida');
+    await userEvent.click(botao('Registrar pendência'));
+    await waitFor(() => expect(botao('Devolver com pendência')).toBeEnabled());
+  });
+
+  it('pendência registrada vale para a rodada: o documento não volta a aprovado', async () => {
+    abrir('em-analise');
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
+    await userEvent.click(naLista(/Apólice de seguro/));
+    expect(botao('Aprovar documento')).toBeDisabled();
+  });
+
+  it('a coordenação registra uma observação sem mudar a decisão do documento', async () => {
+    abrir('em-analise');
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
+    await userEvent.click(naLista(/Ana Souza/));
+    await userEvent.click(botao('Adicionar observação'));
+    await userEvent.type(screen.getByLabelText('Adicionar observação'), 'Foto um pouco escura, mas legível');
+    await userEvent.click(botao('Enviar'));
+    expect(await screen.findByText('Foto um pouco escura, mas legível')).toBeInTheDocument();
+    expect(screen.getByText('3 de 7 analisados')).toBeInTheDocument();
+  });
+
+  it('aprovado: gera os TCEs e só então libera o início das assinaturas', async () => {
+    abrir('demo');
+    await screen.findByRole('heading', { name: 'Processo DEMO' });
+    await userEvent.click(botao('Iniciar análise'));
+    await screen.findByRole('button', { name: 'Aprovar documento' });
+    for (let i = 0; i < 7; i++) {
+      await userEvent.click(botao('Aprovar documento'));
+      await waitFor(() => expect(screen.getByText(`${i + 1} de 7 analisados`)).toBeInTheDocument());
+    }
+    await userEvent.click(botao('Aprovar processo'));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmar aprovação' }));
+
+    expect(await screen.findByRole('button', { name: 'Iniciar assinaturas' })).toBeDisabled();
+    await userEvent.click(botao('Gerar TCEs'));
+    await waitFor(() => expect(botao('Iniciar assinaturas')).toBeEnabled());
+    expect(screen.getAllByText(/TCE gerado em/)).toHaveLength(2);
+
+    await userEvent.click(botao('Iniciar assinaturas'));
+    expect(await screen.findByText(/Assinaturas iniciadas/)).toBeInTheDocument();
+    expect(screen.getAllByText('Aguardando assinaturas').length).toBeGreaterThan(0);
+  });
+
+  it('aguardando assinaturas: mostra quem assinou e permite reenviar o link de quem falta', async () => {
+    abrir('aprovado');
+    await screen.findByRole('heading', { name: 'Processo APROVADO' });
+    expect(await screen.findAllByText('1 de 4 assinaturas')).toHaveLength(2);
+    expect(screen.getAllByText('Assinado').length).toBe(2);
+    const reenviar = screen.getAllByRole('button', { name: 'Reenviar link' });
+    // Representante assina logado: não recebe link. Faltam supervisor e estagiário em cada TCE.
+    expect(reenviar).toHaveLength(4);
+    await userEvent.click(reenviar[0]);
+    expect(await screen.findByText(/Link reenviado para/)).toBeInTheDocument();
   });
 
   it('devolve o processo para a UNDB e fica somente leitura', async () => {
     abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(botao('Devolver com pendência'));
     const dialogo = await screen.findByRole('dialog');
     expect(within(dialogo).getByText(/Apólice de seguro/)).toBeInTheDocument();
@@ -178,7 +236,7 @@ describe('AnaliseProcesso', () => {
 
   it('processo já aprovado abre somente leitura', async () => {
     abrir('aprovado');
-    await screen.findByRole('heading', { name: 'Processo 2026/009' });
+    await screen.findByRole('heading', { name: 'Processo APROVADO' });
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprovar processo' })).not.toBeInTheDocument();
   });
@@ -194,12 +252,12 @@ describe('AnaliseProcesso', () => {
     abrir('demo');
     expect(await screen.findByText(/Não foi possível carregar o processo/)).toBeInTheDocument();
     await userEvent.click(botao('Tentar de novo'));
-    expect(await screen.findByRole('heading', { name: 'Processo 2026/014' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Processo DEMO' })).toBeInTheDocument();
   });
 
   it('falha ao concluir mantém o status e avisa', async () => {
     abrir('em-analise');
-    await screen.findByRole('heading', { name: 'Processo 2026/012' });
+    await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     vi.mocked(servico.concluirAnalise).mockRejectedValueOnce(new Error('rede'));
     await userEvent.click(botao('Devolver com pendência'));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Devolver processo' }));
@@ -215,7 +273,7 @@ describe('AnaliseProcesso', () => {
 
   it('processo enviado não mostra a área de retorno da SES', async () => {
     abrir('demo');
-    await screen.findByRole('heading', { name: 'Processo 2026/014' });
+    await screen.findByRole('heading', { name: 'Processo DEMO' });
     expect(screen.queryByRole('heading', { name: 'Documentos de retorno da SES' })).not.toBeInTheDocument();
   });
 });

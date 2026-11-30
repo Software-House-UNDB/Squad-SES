@@ -5,6 +5,7 @@ import Modal from '../../components/ui/Modal.tsx';
 import PdfViewer from '../../components/ui/PdfViewer.tsx';
 import { obterUrlDocumento } from '../../services/documentoService.ts';
 import { formatarTamanho } from '../NovoProcesso/pacote.ts';
+import NovoComentario from './NovoComentario.tsx';
 import { DECISAO_LABEL, LIMITE_COMENTARIO, validarComentario, type DocumentoAnalise, type TipoComentario } from './analise.ts';
 
 const BADGE: Record<DocumentoAnalise['decisao'], BadgeVariant> = {
@@ -36,6 +37,8 @@ interface Props {
   ocupado: boolean;
   onAprovar: () => void;
   onPendencia: (comentario: string) => void;
+  /** Observação livre da coordenação (RF-12); ausente = o status não aceita observação. */
+  onObservacao?: (texto: string) => Promise<boolean>;
 }
 
 /** Dados do documento selecionado, decisão da coordenação e histórico de comentários (RF-12). */
@@ -47,6 +50,7 @@ export default function DetalheDocumento({
   ocupado,
   onAprovar,
   onPendencia,
+  onObservacao,
 }: Props) {
   const uid = useId();
   const [apontando, setApontando] = useState(false);
@@ -82,7 +86,7 @@ export default function DetalheDocumento({
         <div>
           <h2 className="ap-detalhe__titulo">{d.rotulo}</h2>
           <p className="ap-detalhe__sub">
-            {d.estagiario ? `Estagiário: ${d.estagiario}` : 'Documento do processo'} · versão {d.versao}
+            {d.estagiario ? `Estagiário: ${d.estagiario}` : 'Documento do processo'}
           </p>
         </div>
         <Badge variant={BADGE[d.decisao]}>{DECISAO_LABEL[d.decisao]}</Badge>
@@ -131,7 +135,8 @@ export default function DetalheDocumento({
               <button
                 type="button"
                 className="ap-btn ap-btn--success"
-                disabled={ocupado || d.decisao === 'aprovado'}
+                disabled={ocupado || d.decisao !== 'pendente'}
+                title={d.decisao === 'pendencia' ? 'A pendência registrada vale para esta rodada de análise.' : undefined}
                 onClick={onAprovar}
               >
                 <CircleCheck size={16} aria-hidden="true" /> Aprovar documento
@@ -196,6 +201,14 @@ export default function DetalheDocumento({
 
       <div className="ap-comentarios">
         <h3 className="ap-subtitulo">Comentários</h3>
+        {onObservacao && (
+          <NovoComentario
+            rotulo="Adicionar observação"
+            placeholder="Observação sobre este documento (não devolve o processo)."
+            ocupado={ocupado}
+            onEnviar={onObservacao}
+          />
+        )}
         {d.comentarios.length === 0 ? (
           <p className="ap-vazio">Nenhum comentário neste documento.</p>
         ) : (

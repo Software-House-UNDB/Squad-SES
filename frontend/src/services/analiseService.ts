@@ -1,8 +1,17 @@
-// Análise do processo pela coordenação da SES e correção pelo representante da UNDB. Ainda é
-// SIMULADO (em memória): o backend só tem PATCH /processos/:id/analise (observação geral) — faltam
-// comentário por documento, decisão por documento, nova versão de documento e transição de status.
-// Troque o corpo destas funções pela API mantendo as assinaturas.
-// As regras abaixo espelham o que o backend deve garantir (a tela nunca é a única barreira).
+// Análise do processo pela coordenação da SES e correção pelo representante da UNDB, ligadas à API.
+//
+// O backend não guarda uma "decisão por documento": guarda os comentários (RF-12) e o status do
+// processo (RF-07). A decisão que a tela mostra é derivada assim:
+// - Rodada de análise = desde o último envio (processo.enviadoEm).
+// - "Pendência": o documento tem comentário de pendência da rodada atual. Trocar o arquivo cria um
+//   documento novo, e a pendência fica no histórico (o comentário perde o vínculo com o documento).
+// - "Aprovado": com o processo já decidido (pendencia, aprovado, assinaturas, concluido), todo
+//   documento sem pendência da rodada. Durante a análise, é a marcação da coordenação nesta sessão
+//   (não vai para o servidor; aprovar o processo é que vale) ou o documento que passou intacto pela
+//   rodada anterior.
+// - "Não analisado": o resto.
+import axios from 'axios';
+import { api } from './api.ts';
 import {
   ordenarResumos,
   podeAprovarProcesso,
@@ -10,16 +19,19 @@ import {
   podeDevolverProcesso,
   podeReenviar,
   podeSubstituir,
-  resumirProcesso,
+  progresso,
+  documentosComPendencia,
   validarComentario,
   type Comentario,
   type DecisaoDoc,
   type DocumentoAnalise,
   type ProcessoAnalise,
   type ResumoProcesso,
+  type TceDoProcesso,
+  type TipoComentario,
 } from '../pages/AnaliseProcesso/analise.ts';
-import type { StatusProcesso } from '../domain/processo.ts';
-import { ArquivoRepetidoError } from './processoService.ts';
+import { numeroDoProcesso, type StatusProcesso } from '../domain/processo.ts';
+import { ArquivoRepetidoError, enviarDocumento, type TipoEnvio } from './uploadService.ts';
 
 export class ProcessoNaoEncontradoError extends Error {
   constructor() {
@@ -36,156 +48,255 @@ export class TransicaoInvalidaError extends Error {
   }
 }
 
-const AUTOR = 'Coordenação SES';
-const CRIADOR_DE_EXEMPLO = 'representante-undb-exemplo';
-const atraso = () =>
-  new Promise((resolve) => setTimeout(resolve, import.meta.env.MODE === 'test' ? 0 : 400));
-
-/** Hex de 64 caracteres derivado do texto: só para o exemplo parecer um SHA-256. */
-function hashSimulado(texto: string): string {
-  return Array.from(texto)
-    .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
-    .join('')
-    .padEnd(64, '0')
-    .slice(0, 64);
+/** A API recusou por regra de negócio (400) e devolveu o que falta (`pendencias`). */
+export class OperacaoRecusadaError extends Error {
+  constructor(
+    public readonly codigo: string | undefined,
+    mensagem: string,
+    public readonly pendencias: string[] = [],
+  ) {
+    super(mensagem);
+    this.name = 'OperacaoRecusadaError';
+  }
 }
 
-function doc(
-  id: string,
-  rotulo: string,
-  tipo: string,
-  extra: Partial<DocumentoAnalise> = {},
-): DocumentoAnalise {
-  return {
-    id,
-    rotulo,
-    tipo,
-    nomeArquivo: `${id}.pdf`,
-    tamanhoBytes: 180_000 + id.length * 17_000,
-    hashSha256: hashSimulado(id + 'ses-undb-hash'),
-    versao: 1,
-    decisao: 'pendente',
-    comentarios: [],
-    ...extra,
-  };
+// --- Formatos da API ---
+
+interface ProcessoApi {
+  id: string;
+  status: StatusProcesso;
+  criadoPorId: string;
+  criadoEm: string;
+  enviadoEm: string | null;
+  estagiarios: { id: string; nome: string }[];
 }
 
-function documentosDeExemplo(): DocumentoAnalise[] {
-  return [
-    doc('plano-atividades', 'Plano de atividades', 'plano_atividades'),
-    doc('apolice', 'Apólice de seguro', 'apolice'),
-    doc('lista-indicados', 'Lista oficial de indicados', 'lista_indicados'),
-    doc('pessoais-ana', 'Documentos pessoais', 'documento_pessoal', { estagiario: 'Ana Souza' }),
-    doc('pessoais-bia', 'Documentos pessoais', 'documento_pessoal', { estagiario: 'Bia Lima' }),
-    doc('identidade-resp-bia', 'Identidade do responsável', 'documento_pessoal', { estagiario: 'Bia Lima' }),
-    doc('declaracao-resp-bia', 'Declaração do responsável', 'declaracao', { estagiario: 'Bia Lima' }),
-  ];
+interface DocumentoApi {
+  id: string;
+  tipo: string;
+  estagiarioId: string | null;
+  nomeArquivo: string;
+  tamanhoBytes: number;
+  hashSha256: string;
+  enviadoPorId: string;
+  criadoEm: string;
 }
 
-function criarBase(): Record<string, ProcessoAnalise> {
-  const emAnalise = documentosDeExemplo().map((d, i): DocumentoAnalise => {
-    if (i === 0 || i === 2) return { ...d, decisao: 'aprovado' };
-    if (i === 1) {
-      return {
-        ...d,
-        decisao: 'pendencia',
-        comentarios: [
-          {
-            id: 'c-1',
-            autor: AUTOR,
-            tipo: 'pendencia',
-            texto: 'A apólice está vencida. Envie a vigente.',
-            criadoEm: '2026-11-12T14:05:00.000Z',
-          },
-        ],
-      };
+interface ComentarioApi {
+  id: string;
+  tipo: TipoComentario;
+  texto: string;
+  documentoId: string | null;
+  criadoEm: string;
+  autor: { id: string; nome: string; perfil: string };
+}
+
+const ROTULO_TIPO: Record<string, string> = {
+  plano_atividades: 'Plano de atividades',
+  apolice: 'Apólice de seguro',
+  lista_indicados: 'Lista oficial de indicados',
+  documento_pessoal: 'Documentos pessoais',
+  declaracao: 'Declaração do responsável',
+  termo_compromisso: 'Termo de Compromisso de Estágio (TCE)',
+  oficio: 'Ofício',
+  oficio_alteracao: 'Ofício de alteração',
+  kit_estagio: 'Kit de estágio',
+  anexo: 'Anexo',
+};
+
+export const rotuloDoTipo = (tipo: string) => ROTULO_TIPO[tipo] ?? tipo;
+
+// --- Erros da API → erros da tela ---
+
+function traduzirErro(e: unknown): never {
+  if (axios.isAxiosError(e) && e.response) {
+    const { status, data } = e.response;
+    const corpo = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+    const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
+    const mensagem = texto(corpo.motivo) ?? texto(corpo.message) ?? 'operação recusada';
+    if (status === 404) throw new ProcessoNaoEncontradoError();
+    if (status === 409) throw new TransicaoInvalidaError(mensagem);
+    if (status === 400) {
+      const pendencias = Array.isArray(corpo.pendencias)
+        ? corpo.pendencias.filter((p): p is string => typeof p === 'string')
+        : [];
+      throw new OperacaoRecusadaError(texto(corpo.erro), mensagem, pendencias);
     }
-    return d;
+  }
+  throw e;
+}
+
+async function chamar<T>(requisicao: () => Promise<{ data: T }>): Promise<T> {
+  try {
+    return (await requisicao()).data;
+  } catch (e) {
+    traduzirErro(e);
+  }
+}
+
+// --- Marcações de "aprovado" da coordenação durante a análise (só nesta aba) ---
+
+const CHAVE_MARCACOES = 'ses:analise:aprovados';
+
+function lerMarcacoes(): Record<string, string[]> {
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_MARCACOES);
+    const valor: unknown = bruto ? JSON.parse(bruto) : {};
+    return typeof valor === 'object' && valor !== null ? (valor as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A marcação vale para a rodada: um reenvio (novo enviadoEm) recomeça do zero. */
+const chaveDaRodada = (p: ProcessoApi) => `${p.id}@${p.enviadoEm ?? ''}`;
+
+function marcados(p: ProcessoApi): Set<string> {
+  return new Set(lerMarcacoes()[chaveDaRodada(p)] ?? []);
+}
+
+function marcar(p: ProcessoApi, documentoId: string) {
+  const todas = lerMarcacoes();
+  const chave = chaveDaRodada(p);
+  todas[chave] = [...new Set([...(todas[chave] ?? []), documentoId])];
+  try {
+    sessionStorage.setItem(CHAVE_MARCACOES, JSON.stringify(todas));
+  } catch {
+    // Sem armazenamento (aba privada): a marcação vale até a próxima leitura do processo.
+  }
+}
+
+/** Marcações feitas quando o armazenamento falha; o mapa vive enquanto a página estiver aberta. */
+const marcacoesEmMemoria = new Map<string, Set<string>>();
+
+/** Apaga as marcações de "aprovado" desta aba (sair da conta, testes). */
+export function esquecerMarcacoes() {
+  marcacoesEmMemoria.clear();
+  try {
+    sessionStorage.removeItem(CHAVE_MARCACOES);
+  } catch {
+    // sem armazenamento: só a memória tinha marcações
+  }
+}
+
+// --- Montagem do processo da tela ---
+
+const STATUS_DECIDIDOS: readonly StatusProcesso[] = [
+  'pendencia',
+  'aprovado',
+  'aguardando_assinaturas',
+  'concluido',
+];
+
+export function montarProcesso(
+  p: ProcessoApi,
+  documentos: DocumentoApi[],
+  comentarios: ComentarioApi[],
+  aprovadosNaSessao: Set<string> = new Set(),
+): ProcessoAnalise {
+  const inicioRodada = p.enviadoEm ? Date.parse(p.enviadoEm) : -Infinity;
+  const nomeDoEstagiario = new Map(p.estagiarios.map((e) => [e.id, e.nome]));
+  const pendenciasAntigas = comentarios.filter(
+    (c) => c.tipo === 'pendencia' && Date.parse(c.criadoEm) < inicioRodada,
+  );
+  // Última devolução antes desta rodada: o que já existia antes dela passou intacto pela rodada anterior.
+  const ultimaDevolucao = pendenciasAntigas.length
+    ? Math.max(...pendenciasAntigas.map((c) => Date.parse(c.criadoEm)))
+    : null;
+
+  // Pacote da UNDB: o que o criador do processo enviou. TCEs e retorno são da SES.
+  const doPacote = documentos.filter((d) => d.enviadoPorId === p.criadoPorId);
+
+  const docs = doPacote.map((d): DocumentoAnalise => {
+    const daqui = comentarios
+      .filter((c) => c.documentoId === d.id)
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
+    const pendenteNaRodada = daqui.some(
+      (c) => c.tipo === 'pendencia' && Date.parse(c.criadoEm) >= inicioRodada,
+    );
+    // Com o processo devolvido, o que entrou depois do envio é a nova versão anexada na correção:
+    // ainda não foi analisada pela SES.
+    const novaVersao = p.status === 'pendencia' && Date.parse(d.criadoEm) > inicioRodada;
+    let decisao: DecisaoDoc = 'pendente';
+    if (pendenteNaRodada) decisao = 'pendencia';
+    else if (novaVersao) decisao = 'pendente';
+    else if (STATUS_DECIDIDOS.includes(p.status)) decisao = 'aprovado';
+    else if (aprovadosNaSessao.has(d.id)) decisao = 'aprovado';
+    else if (ultimaDevolucao !== null && Date.parse(d.criadoEm) < ultimaDevolucao) decisao = 'aprovado';
+
+    return {
+      id: d.id,
+      rotulo: rotuloDoTipo(d.tipo),
+      tipo: d.tipo,
+      ...(d.estagiarioId && nomeDoEstagiario.has(d.estagiarioId)
+        ? { estagiario: nomeDoEstagiario.get(d.estagiarioId) }
+        : {}),
+      estagiarioId: d.estagiarioId,
+      nomeArquivo: d.nomeArquivo,
+      tamanhoBytes: d.tamanhoBytes,
+      hashSha256: d.hashSha256,
+      versao: 1,
+      decisao,
+      comentarios: daqui.map(
+        (c): Comentario => ({
+          id: c.id,
+          autor: c.autor.nome,
+          tipo: c.tipo,
+          texto: c.texto,
+          criadoEm: c.criadoEm,
+        }),
+      ),
+    };
   });
-  const devolvido = documentosDeExemplo().map((d): DocumentoAnalise => {
-    const pendencia = (texto: string): DocumentoAnalise => ({
-      ...d,
-      decisao: 'pendencia',
-      comentarios: [
-        { id: `c-${d.id}`, autor: AUTOR, tipo: 'pendencia', texto, criadoEm: '2026-11-14T10:30:00.000Z' },
-      ],
-    });
-    if (d.id === 'apolice') return pendencia('A apólice está vencida. Envie a vigente.');
-    if (d.id === 'declaracao-resp-bia') return pendencia('Falta a assinatura do responsável na declaração.');
-    return { ...d, decisao: 'aprovado' };
-  });
+
+  const tces = documentos
+    .filter((d) => d.tipo === 'termo_compromisso' && d.enviadoPorId !== p.criadoPorId)
+    .map(
+      (d): TceDoProcesso => ({
+        id: d.id,
+        estagiarioId: d.estagiarioId,
+        estagiario: (d.estagiarioId && nomeDoEstagiario.get(d.estagiarioId)) || '—',
+        nomeArquivo: d.nomeArquivo,
+        criadoEm: d.criadoEm,
+      }),
+    );
+
   return {
-    demo: {
-      id: 'demo',
-      numero: '2026/014',
-      status: 'enviado',
-      criadoPorId: CRIADOR_DE_EXEMPLO,
-      instituicao: 'UNDB',
-      enviadoEm: '2026-11-10T13:20:00.000Z',
-      estagiarios: 2,
-      documentos: documentosDeExemplo(),
-    },
-    'em-analise': {
-      id: 'em-analise',
-      numero: '2026/012',
-      status: 'em_analise',
-      criadoPorId: CRIADOR_DE_EXEMPLO,
-      instituicao: 'UNDB',
-      enviadoEm: '2026-11-05T09:10:00.000Z',
-      estagiarios: 2,
-      documentos: emAnalise,
-    },
-    devolvido: {
-      id: 'devolvido',
-      numero: '2026/011',
-      status: 'pendencia',
-      criadoPorId: CRIADOR_DE_EXEMPLO,
-      instituicao: 'UNDB',
-      enviadoEm: '2026-11-03T11:00:00.000Z',
-      estagiarios: 2,
-      documentos: devolvido,
-    },
-    aprovado: {
-      id: 'aprovado',
-      numero: '2026/009',
-      status: 'aguardando_assinaturas',
-      criadoPorId: CRIADOR_DE_EXEMPLO,
-      instituicao: 'UNDB',
-      enviadoEm: '2026-10-30T16:45:00.000Z',
-      estagiarios: 2,
-      documentos: documentosDeExemplo().map((d) => ({ ...d, decisao: 'aprovado' as const })),
-    },
+    id: p.id,
+    numero: numeroDoProcesso(p.id),
+    status: p.status,
+    criadoPorId: p.criadoPorId,
+    instituicao: 'UNDB',
+    enviadoEm: p.enviadoEm ?? p.criadoEm,
+    estagiarios: p.estagiarios.length,
+    listaEstagiarios: p.estagiarios.map((e) => ({ id: e.id, nome: e.nome })),
+    documentos: docs,
+    tces,
   };
 }
 
-let base = criarBase();
-
-/** Só para testes: volta os processos de exemplo ao estado inicial. */
-export function reiniciarBaseDeExemplo() {
-  base = criarBase();
+async function carregar(id: string) {
+  const [processo, documentos, comentarios] = await Promise.all([
+    chamar(() => api.get<ProcessoApi>(`/processos/${id}`)),
+    chamar(() => api.get<DocumentoApi[]>(`/processos/${id}/documentos`)),
+    chamar(() => api.get<ComentarioApi[]>(`/processos/${id}/comentarios`)),
+  ]);
+  return { processo, documentos, comentarios };
 }
 
-const copia = (p: ProcessoAnalise): ProcessoAnalise => structuredClone(p);
-
-function obter(id: string): ProcessoAnalise {
-  // O id vem da URL. `base` é um objeto comum: sem hasOwn, ids como "__proto__" ou "constructor"
-  // achariam propriedades herdadas (um objeto vazio, uma função) em vez de "não encontrado".
-  if (!Object.hasOwn(base, id)) throw new ProcessoNaoEncontradoError();
-  return base[id];
+function aprovadosDe(p: ProcessoApi): Set<string> {
+  return new Set([...marcados(p), ...(marcacoesEmMemoria.get(chaveDaRodada(p)) ?? [])]);
 }
 
 export async function buscarProcessoParaAnalise(id: string): Promise<ProcessoAnalise> {
-  await atraso();
-  return copia(obter(id));
+  const { processo, documentos, comentarios } = await carregar(id);
+  return montarProcesso(processo, documentos, comentarios, aprovadosDe(processo));
 }
 
 /** enviado → em_analise. */
 export async function iniciarAnalise(id: string): Promise<ProcessoAnalise> {
-  await atraso();
-  const processo = obter(id);
-  if (processo.status !== 'enviado') throw new TransicaoInvalidaError();
-  processo.status = 'em_analise';
-  return copia(processo);
+  await chamar(() => api.post(`/processos/${id}/iniciar-analise`));
+  return buscarProcessoParaAnalise(id);
 }
 
 export interface DecisaoDocumento {
@@ -199,91 +310,186 @@ export async function decidirDocumento(
   docId: string,
   { decisao, comentario }: DecisaoDocumento,
 ): Promise<ProcessoAnalise> {
-  await atraso();
-  const processo = obter(id);
+  const { processo, documentos, comentarios } = await carregar(id);
   if (!podeDecidir(processo.status)) throw new TransicaoInvalidaError();
-  const alvo = processo.documentos.find((d) => d.id === docId);
+  const atual = montarProcesso(processo, documentos, comentarios, aprovadosDe(processo));
+  const alvo = atual.documentos.find((d) => d.id === docId);
   if (!alvo) throw new TransicaoInvalidaError('documento não pertence ao processo');
+
   if (decisao === 'pendencia') {
     const erro = validarComentario(comentario ?? '');
     if (erro) throw new TransicaoInvalidaError(erro);
-    const novo: Comentario = {
-      id: `c-${Date.now()}-${alvo.comentarios.length}`,
-      autor: AUTOR,
-      tipo: 'pendencia',
-      texto: (comentario ?? '').trim(),
-      criadoEm: new Date().toISOString(),
-    };
-    alvo.comentarios.push(novo);
+    await chamar(() =>
+      api.post(`/processos/${id}/documentos/${docId}/comentarios`, {
+        tipo: 'pendencia',
+        texto: (comentario ?? '').trim(),
+      }),
+    );
+    return buscarProcessoParaAnalise(id);
   }
-  alvo.decisao = decisao;
-  return copia(processo);
+
+  // Pendência registrada é histórico: não volta a "aprovado" na mesma rodada.
+  if (alvo.decisao === 'pendencia') {
+    throw new TransicaoInvalidaError('documento já tem pendência registrada nesta rodada');
+  }
+  marcar(processo, docId);
+  const emMemoria = marcacoesEmMemoria.get(chaveDaRodada(processo)) ?? new Set<string>();
+  emMemoria.add(docId);
+  marcacoesEmMemoria.set(chaveDaRodada(processo), emMemoria);
+  return montarProcesso(processo, documentos, comentarios, aprovadosDe(processo));
+}
+
+/** Comentário livre: observação da coordenação ou resposta da UNDB (RF-12). */
+export async function comentarDocumento(
+  id: string,
+  docId: string,
+  tipo: Extract<TipoComentario, 'observacao' | 'resposta'>,
+  texto: string,
+): Promise<ProcessoAnalise> {
+  const erro = validarComentario(texto);
+  if (erro) throw new TransicaoInvalidaError(erro);
+  await chamar(() =>
+    api.post(`/processos/${id}/documentos/${docId}/comentarios`, { tipo, texto: texto.trim() }),
+  );
+  return buscarProcessoParaAnalise(id);
+}
+
+const LIMITE_MOTIVO = 2000;
+
+/** Motivo geral da devolução (observacaoAnalise): a lista das pendências da rodada. */
+export function motivoDaDevolucao(docs: DocumentoAnalise[]): string {
+  const linhas = documentosComPendencia(docs).map((d) => {
+    const texto = d.comentarios.filter((c) => c.tipo === 'pendencia').at(-1)?.texto ?? '';
+    return `- ${d.rotulo}${d.estagiario ? ` (${d.estagiario})` : ''}: ${texto}`;
+  });
+  const motivo = `Documentos com pendência:\n${linhas.join('\n')}`;
+  return motivo.length > LIMITE_MOTIVO ? `${motivo.slice(0, LIMITE_MOTIVO - 1)}…` : motivo;
 }
 
 /**
  * em_analise → aprovado ou → pendencia.
- * `aprovado` é um estado persistido: nele o sistema gera os TCEs e só então o processo vira
- * aguardando_assinaturas. Esse segundo passo é do backend, não desta tela.
+ * Em `aprovado` a coordenação gera os TCEs e inicia as assinaturas (POST /assinaturas/processos/:id/iniciar).
  */
 export async function concluirAnalise(
   id: string,
   resultado: Extract<StatusProcesso, 'aprovado' | 'pendencia'>,
 ): Promise<ProcessoAnalise> {
-  await atraso();
-  const processo = obter(id);
+  const atual = await buscarProcessoParaAnalise(id);
   const permitido =
     resultado === 'aprovado'
-      ? podeAprovarProcesso(processo.status, processo.documentos)
-      : podeDevolverProcesso(processo.status, processo.documentos);
+      ? podeAprovarProcesso(atual.status, atual.documentos)
+      : podeDevolverProcesso(atual.status, atual.documentos);
   if (!permitido) throw new TransicaoInvalidaError();
-  processo.status = resultado;
-  return copia(processo);
+  if (resultado === 'aprovado') {
+    await chamar(() => api.post(`/processos/${id}/aprovar`));
+  } else {
+    await chamar(() => api.post(`/processos/${id}/pendencia`, { motivo: motivoDaDevolucao(atual.documentos) }));
+  }
+  return buscarProcessoParaAnalise(id);
+}
+
+// --- TCEs e assinaturas (L83) ---
+
+/** Gera (ou regera) um TCE por estagiário. Processo em `aprovado`. */
+export async function gerarTces(id: string): Promise<ProcessoAnalise> {
+  await chamar(() => api.post(`/processos/${id}/tces`));
+  return buscarProcessoParaAnalise(id);
+}
+
+/** aprovado → aguardando_assinaturas: cria os signatários e envia os links (#70). */
+export async function iniciarAssinaturas(id: string): Promise<ProcessoAnalise> {
+  await chamar(() => api.post(`/assinaturas/processos/${id}/iniciar`));
+  return buscarProcessoParaAnalise(id);
+}
+
+// --- Visão do representante ---
+
+/** Item de GET /processos: os campos do processo, a contagem do lote e o nome de quem criou. */
+export interface ProcessoListadoApi extends Omit<ProcessoApi, 'estagiarios'> {
+  _count: { estagiarios: number };
+  criadoPor?: { nome: string };
+  atualizadoEm: string;
+}
+
+export interface ListaApi {
+  itens: ProcessoListadoApi[];
+  total: number;
+  pagina: number;
+  limite: number;
+}
+
+/** Painel da coordenação (L43): uma página de GET /processos, com filtro opcional de status. */
+export async function listarProcessos(filtro: {
+  status?: StatusProcesso;
+  pagina?: number;
+  limite?: number;
+}): Promise<ListaApi> {
+  const dados = await chamar(() =>
+    api.get<ListaApi>('/processos', {
+      params: { pagina: filtro.pagina ?? 1, limite: filtro.limite ?? 20, ...(filtro.status ? { status: filtro.status } : {}) },
+    }),
+  );
+  // Resposta fora do formato (proxy, versão antiga da API): vira erro de carga, não tela quebrada.
+  if (!dados || !Array.isArray(dados.itens) || typeof dados.total !== 'number') {
+    throw new Error('resposta inesperada de GET /processos');
+  }
+  return dados;
 }
 
 /** Visão do representante: os processos da instituição, com os devolvidos primeiro. */
 export async function listarMeusProcessos(): Promise<ResumoProcesso[]> {
-  await atraso();
-  return ordenarResumos(Object.values(base).map(resumirProcesso));
-}
-
-export interface ArquivoNovo {
-  nomeArquivo: string;
-  tamanhoBytes: number;
-  /** SHA-256 calculado no navegador; sem ele (navegador sem SubtleCrypto) o servidor calcula o seu. */
-  hashSha256?: string;
+  const { itens } = await chamar(() =>
+    api.get<ListaApi>('/processos', { params: { limite: 100 } }),
+  );
+  const resumos = await Promise.all(
+    itens.map(async (item): Promise<ResumoProcesso> => {
+      const [documentos, comentarios] = await Promise.all([
+        chamar(() => api.get<DocumentoApi[]>(`/processos/${item.id}/documentos`)),
+        chamar(() => api.get<ComentarioApi[]>(`/processos/${item.id}/comentarios`)),
+      ]);
+      const p = montarProcesso({ ...item, estagiarios: [] }, documentos, comentarios);
+      const { analisados } = progresso(p.documentos);
+      return {
+        id: p.id,
+        numero: p.numero,
+        status: p.status,
+        enviadoEm: p.enviadoEm,
+        estagiarios: item._count.estagiarios,
+        totalDocumentos: p.documentos.length,
+        analisados,
+        pendencias: p.status === 'pendencia' ? documentosComPendencia(p.documentos).length : 0,
+      };
+    }),
+  );
+  return ordenarResumos(resumos);
 }
 
 /**
- * Troca o arquivo de um documento em pendência por uma nova versão (RF-11). O documento volta a
- * "não analisado"; os já aprovados continuam aprovados e o histórico de comentários é preservado.
+ * Troca o arquivo de um documento em pendência por uma nova versão (RF-11): envia o novo e só
+ * depois remove o antigo, para uma falha no meio nunca deixar o processo sem o documento. A
+ * pendência antiga fica no histórico do processo.
  */
-export async function substituirDocumento(
-  id: string,
-  docId: string,
-  { nomeArquivo, tamanhoBytes, hashSha256 }: ArquivoNovo,
-): Promise<ProcessoAnalise> {
-  await atraso();
-  const processo = obter(id);
-  const alvo = processo.documentos.find((d) => d.id === docId);
+export async function substituirDocumento(id: string, docId: string, arquivo: File): Promise<ProcessoAnalise> {
+  const atual = await buscarProcessoParaAnalise(id);
+  const alvo = atual.documentos.find((d) => d.id === docId);
   if (!alvo) throw new TransicaoInvalidaError('documento não pertence ao processo');
-  if (!podeSubstituir(processo.status, alvo)) throw new TransicaoInvalidaError();
-  // A API rejeitaria com 400; a tela já barra, mas o serviço não pode confiar em quem o chama.
-  if (nomeArquivo.trim() === '') throw new TransicaoInvalidaError('arquivo sem nome');
-  if (!Number.isFinite(tamanhoBytes) || tamanhoBytes <= 0) throw new TransicaoInvalidaError('arquivo vazio ou com tamanho inválido');
-  const versao = alvo.versao + 1;
-  // Hex é minúsculo; "AB…" e "ab…" são o mesmo conteúdo.
-  const hash = (hashSha256 ?? hashSimulado(`${docId}-v${versao}-${nomeArquivo}-${tamanhoBytes}`)).toLowerCase();
-  // Como a API (409): o mesmo conteúdo não entra duas vezes no processo, nem no lugar do próprio documento.
-  if (processo.documentos.some((d) => d.hashSha256 === hash)) throw new ArquivoRepetidoError();
-  Object.assign(alvo, { nomeArquivo, tamanhoBytes, hashSha256: hash, versao, decisao: 'pendente' });
-  return copia(processo);
+  if (!podeSubstituir(atual.status, alvo)) throw new TransicaoInvalidaError();
+
+  await enviarDocumento(id, {
+    arquivo,
+    tipo: alvo.tipo as TipoEnvio,
+    ...(alvo.estagiarioId ? { estagiarioId: alvo.estagiarioId } : {}),
+  });
+  await chamar(() => api.delete(`/processos/${id}/documentos/${docId}`));
+  return buscarProcessoParaAnalise(id);
 }
 
 /** pendencia → enviado: a coordenação volta a analisar (RF-07). */
 export async function reenviarProcesso(id: string): Promise<ProcessoAnalise> {
-  await atraso();
-  const processo = obter(id);
-  if (!podeReenviar(processo.status, processo.documentos)) throw new TransicaoInvalidaError();
-  processo.status = 'enviado';
-  return copia(processo);
+  const atual = await buscarProcessoParaAnalise(id);
+  if (!podeReenviar(atual.status, atual.documentos)) throw new TransicaoInvalidaError();
+  await chamar(() => api.post(`/processos/${id}/enviar`));
+  return buscarProcessoParaAnalise(id);
 }
+
+export { ArquivoRepetidoError };

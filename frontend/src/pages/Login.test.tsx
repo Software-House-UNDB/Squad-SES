@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, getAccessToken, getRefreshToken } from '../auth/session.ts';
 import { DEMO_USER, DEMO_USER_IES } from '../services/authService.ts';
@@ -119,14 +120,22 @@ describe('fluxo de login (demonstração, VITE_AUTH_MOCK=true)', () => {
   });
 
   it('entra com a credencial de demonstração como coordenação, sem usar o servidor', async () => {
-    const servidor = vi.fn(() => ({ status: 500 }));
+    // Só a lista de processos do painel responde; o login, se chamasse o servidor, falharia.
+    const servidor = vi.fn((config: InternalAxiosRequestConfig) =>
+      config.url?.endsWith('/processos')
+        ? { status: 200, data: { itens: [], total: 0, pagina: 1, limite: 20 } }
+        : { status: 500 },
+    );
     fakeServer(servidor);
     renderApp('/login');
 
     await preencherEEnviar(DEMO_USER.email, DEMO_USER.senha);
 
     expect(await screen.findByRole('heading', { name: 'Processos' })).toBeInTheDocument();
-    expect(servidor).not.toHaveBeenCalled();
+    // O login não passa pelo servidor; só o painel, depois, pede a lista de processos à API.
+    const rotas = servidor.mock.calls.map(([config]) => config.url);
+    expect(rotas).not.toContain('/auth/login');
+    expect(rotas.every((url) => url?.endsWith('/processos'))).toBe(true);
   });
 
   it('mostra também a credencial do representante da IES', () => {

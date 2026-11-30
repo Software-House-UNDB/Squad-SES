@@ -119,6 +119,9 @@ model Processo {
   criadoPor         Usuario        @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
   criadoEm          DateTime       @default(now()) @map("criado_em")
   atualizadoEm      DateTime       @updatedAt @map("atualizado_em")
+  // Último envio à coordenação (rascunho → enviado ou reenvio pendencia → enviado).
+  // Marca o início da rodada de análise: as pendências anteriores são da rodada passada.
+  enviadoEm         DateTime?      @map("enviado_em")
   estagiarios       Estagiario[]
   documentos        Documento[]
   comentarios       Comentario[]
