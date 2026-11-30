@@ -67,6 +67,32 @@ Ao criar qualquer conta (Neon, Render, Vercel, Backblaze), **evitar email pessoa
 - **Quem recebe**: William (backend) e Luis (fullstack, precisa pra rodar local). Frontend puro (Hélio, Renan) não recebe
 - **Também precisa**: entrar como env var `DATABASE_URL` nos secrets do Render (deploy do backend) e, mais pra frente, no CI se rodar testes de integração
 
+#### Neon: duas roles (#28)
+
+As tabelas `auditoria` e `assinaturas` são append-only por trigger. Os triggers só são garantia de verdade se a role que o backend usa **não for dona** das tabelas: a dona consegue `DROP TRIGGER` / `DISABLE TRIGGER`. Por isso são duas roles:
+
+| Role | Quem usa | Variável | Pode |
+|---|---|---|---|
+| dona (a padrão do projeto Neon) | só `prisma migrate deploy` | `DATABASE_URL_MIGRATE` (conexão **direta**) | tudo: é dona do schema |
+| `ses_app` | o backend em execução | `DATABASE_URL` | CRUD nas tabelas; em `auditoria` e `assinaturas` só `SELECT` e `INSERT`; não é dona de nada nem cria tabela |
+
+O `prisma.config.ts` usa `DATABASE_URL_MIGRATE` quando ele existe e cai no `DATABASE_URL` quando não existe (local e testes continuam com uma URL só). A CI de integração já roda assim: migrations com a dona e testes com a `ses_app`.
+
+**Criar ou atualizar a `ses_app`** (idempotente; rodar de novo depois de uma migration que crie tabela append-only, para tirar `UPDATE`/`DELETE` dela):
+
+```bash
+psql "$DATABASE_URL_MIGRATE" -v ON_ERROR_STOP=1 -f backend/prisma/sql/role-app.sql
+psql "$DATABASE_URL_MIGRATE"          # e, no prompt: \password ses_app (a senha não passa pelo histórico do shell)
+```
+
+O script roda **como a role dona**: os `ALTER DEFAULT PRIVILEGES` valem para as tabelas que ela criar nas próximas migrations. A `ses_app` é criada por SQL, e não pelo console do Neon, para não herdar o `neon_superuser`.
+
+**Conferir** (critérios de aceite da #28; nada fica gravado):
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/prisma/sql/verificar-role-app.sql
+```
+
 ### Backblaze B2 (storage prod)
 
 Modelo diferente do que parece — **não é conta compartilhada**. Funciona tipo AWS:
