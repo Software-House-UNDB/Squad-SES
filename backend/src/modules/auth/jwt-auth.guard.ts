@@ -31,7 +31,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const payload = await this.jwt
-      .verifyAsync<TokenPayload>(token, { secret: this.secret })
+      .verifyAsync<TokenPayload>(token, { secret: this.secret, algorithms: ['HS256'] })
       .catch(() => {
         throw new UnauthorizedException('Token de acesso inválido ou expirado');
       });
