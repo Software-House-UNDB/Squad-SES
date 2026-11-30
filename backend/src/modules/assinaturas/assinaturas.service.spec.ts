@@ -17,6 +17,8 @@ import { calcularSha256 } from '../documentos/arquivo.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import {
   AssinaturasService,
+  LINK_VALIDADE_MS,
+  linkMantidoNoLembrete,
   OTP_INTERVALO_MS,
   OTP_MAX_TENTATIVAS,
   OTP_VALIDADE_MS,
@@ -51,6 +53,7 @@ const PROCESSO = {
   supervisorNome: 'Sup Souza',
   supervisorEmail: 'sup@exemplo.com',
   criadoPor: { id: 'rep', nome: 'Rep UNDB', email: 'rep@undb.edu.br' },
+  estagiarios: [{ id: 'e1' }],
   documentos: [TCE('d1', { id: 'e1', nome: 'Ana', email: 'ana@exemplo.com' })],
 };
 
@@ -117,7 +120,7 @@ function montar(config: Record<string, string | undefined> = CONFIG) {
     baixar: vi.fn().mockResolvedValue(PDF),
     urlAssinada: vi.fn().mockResolvedValue('https://storage/assinada'),
   };
-  const auditoria = { registrar: vi.fn() };
+  const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() };
   const email = { enviar: vi.fn() };
   const service = new AssinaturasService(
     prisma as unknown as PrismaService,
@@ -237,6 +240,7 @@ describe('AssinaturasService.criarSignatarios', () => {
       ...PROCESSO,
       supervisorNome: null,
       supervisorEmail: null,
+      estagiarios: [{ id: 'e2' }],
       documentos: [TCE('d1', null), TCE('d2', { id: 'e2', nome: 'Bia', email: null })],
     });
 
@@ -263,7 +267,36 @@ describe('AssinaturasService.criarSignatarios', () => {
 
     const { corpo } = await respostaDe(service.criarSignatarios(tx as never, 'p1', REPRESENTANTE));
 
-    expect(corpo).toMatchObject({ pendencias: [{ campo: 'tce' }] });
+    expect(corpo).toMatchObject({
+      pendencias: [
+        { campo: 'tce', motivo: 'nenhum TCE enviado no processo' },
+        { campo: 'tce', motivo: 'estagiário sem TCE', estagiarioId: 'e1' },
+      ],
+    });
+  });
+
+  it('exige um TCE por estagiário do processo', async () => {
+    const { service, tx } = montar();
+    const ana = { id: 'e1', nome: 'Ana', email: 'ana@exemplo.com' };
+    tx.processo.findUnique.mockResolvedValue({
+      ...PROCESSO,
+      estagiarios: [{ id: 'e1' }, { id: 'e2' }],
+      documentos: [TCE('d1', ana), TCE('d2', ana)],
+    });
+
+    const { status, corpo } = await respostaDe(
+      service.criarSignatarios(tx as never, 'p1', REPRESENTANTE),
+    );
+
+    expect(status).toBe(400);
+    expect(corpo).toEqual({
+      erro: 'assinatura_incompleta',
+      pendencias: [
+        { campo: 'tce', motivo: 'estagiário com mais de um TCE', estagiarioId: 'e1' },
+        { campo: 'tce', motivo: 'estagiário sem TCE', estagiarioId: 'e2' },
+      ],
+    });
+    expect(tx.signatario.create).not.toHaveBeenCalled();
   });
 
   it('recusa processo fora de aguardando_assinaturas', async () => {
@@ -495,6 +528,144 @@ describe('AssinaturasService.reenviarLinksPendentes', () => {
       ConflictException,
     );
     expect(prisma.signatario.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('linkMantidoNoLembrete', () => {
+  const AGORA = new Date('2026-11-25T11:30:00Z');
+  const MANTER_ATE = new Date('2026-11-28T03:00:00Z');
+  // Link emitido e enviado na segunda 23/11, vale 7 dias.
+  const EMITIDO = new Date('2026-11-23T12:00:00Z');
+  const ENVIADO = {
+    linkEnviadoEm: new Date(EMITIDO.getTime() + 2_000),
+    tokenExpiraEm: new Date(EMITIDO.getTime() + LINK_VALIDADE_MS),
+    otpExpiraEm: null,
+  };
+
+  it('mantém o link que chegou e vale até o fim do dia do próximo lembrete', () => {
+    expect(linkMantidoNoLembrete(ENVIADO, MANTER_ATE, AGORA)).toEqual(ENVIADO.tokenExpiraEm);
+    const noLimite = { ...ENVIADO, tokenExpiraEm: MANTER_ATE };
+    expect(linkMantidoNoLembrete(noLimite, MANTER_ATE, AGORA)).toEqual(MANTER_ATE);
+  });
+
+  it('troca o link que vence antes do próximo lembrete', () => {
+    const vencendo = { ...ENVIADO, tokenExpiraEm: new Date('2026-11-27T12:00:00Z') };
+    expect(linkMantidoNoLembrete(vencendo, MANTER_ATE, AGORA)).toBeNull();
+  });
+
+  it('com código pedido em aberto, mantém o link que ainda vale, mesmo vencendo antes', () => {
+    const vencendo = {
+      ...ENVIADO,
+      tokenExpiraEm: new Date('2026-11-27T12:00:00Z'),
+      otpExpiraEm: new Date(AGORA.getTime() + 5 * 60_000),
+    };
+    expect(linkMantidoNoLembrete(vencendo, MANTER_ATE, AGORA)).toEqual(vencendo.tokenExpiraEm);
+    const codigoVencido = { ...vencendo, otpExpiraEm: new Date(AGORA.getTime() - 1) };
+    expect(linkMantidoNoLembrete(codigoVencido, MANTER_ATE, AGORA)).toBeNull();
+  });
+
+  it('troca o link vencido, mesmo com código em aberto', () => {
+    const vencido = {
+      ...ENVIADO,
+      tokenExpiraEm: AGORA,
+      otpExpiraEm: new Date(AGORA.getTime() + 60_000),
+    };
+    expect(linkMantidoNoLembrete(vencido, MANTER_ATE, AGORA)).toBeNull();
+  });
+
+  it('troca o link que nunca chegou: sem envio, ou envio anterior ao token atual', () => {
+    expect(
+      linkMantidoNoLembrete({ ...ENVIADO, linkEnviadoEm: null }, MANTER_ATE, AGORA),
+    ).toBeNull();
+    // Reenvio que gerou o token e falhou no e-mail: linkEnviadoEm é do link antigo.
+    const reenvioFalhou = { ...ENVIADO, linkEnviadoEm: new Date(EMITIDO.getTime() - 60_000) };
+    expect(linkMantidoNoLembrete(reenvioFalhou, MANTER_ATE, AGORA)).toBeNull();
+    expect(
+      linkMantidoNoLembrete({ ...ENVIADO, tokenExpiraEm: null }, MANTER_ATE, AGORA),
+    ).toBeNull();
+  });
+});
+
+describe('AssinaturasService.enviarLembrete', () => {
+  const CONFIG_FRONT = { ...CONFIG, FRONTEND_URL: 'https://ses.exemplo/' };
+  const AGORA = new Date('2026-11-25T11:30:00Z');
+  const MANTER_ATE = new Date('2026-11-28T03:00:00Z');
+  const SUPERVISOR = {
+    id: 's1',
+    nome: 'Sup Souza',
+    email: 'sup@exemplo.com',
+    papel: PapelSignatario.SUPERVISOR,
+    linkEnviadoEm: new Date('2026-11-23T12:00:02Z'),
+    tokenExpiraEm: new Date('2026-11-30T12:00:00Z'),
+    otpExpiraEm: null,
+  };
+
+  it('link atual ainda serve: lembrete sem URL e sem trocar o token nem o código', async () => {
+    const { service, prisma, email } = montar(CONFIG_FRONT);
+
+    expect(await service.enviarLembrete(SUPERVISOR, MANTER_ATE, AGORA)).toEqual({
+      linkNovo: false,
+    });
+
+    expect(prisma.signatario.update).not.toHaveBeenCalled();
+    const mensagem = email.enviar.mock.calls[0][0];
+    expect(mensagem.para).toBe('sup@exemplo.com');
+    expect(mensagem.assunto).toMatch(/^Lembrete:/);
+    expect(mensagem.texto).not.toContain('/assinar/');
+    expect(mensagem.texto).toContain('continua valendo até 30/11/2026, 09:00');
+    expect(mensagem.texto).toContain('peça um novo link à coordenação');
+  });
+
+  it('falha no e-mail com o link mantido não mexe no link', async () => {
+    const { service, prisma, email } = montar(CONFIG_FRONT);
+    email.enviar.mockRejectedValueOnce(new Error('SMTP fora do ar'));
+
+    await expect(service.enviarLembrete(SUPERVISOR, MANTER_ATE, AGORA)).rejects.toThrow(
+      'SMTP fora do ar',
+    );
+    expect(prisma.signatario.update).not.toHaveBeenCalled();
+  });
+
+  it('link vencendo antes do próximo lembrete: recebe link novo no e-mail de lembrete', async () => {
+    const { service, prisma, email } = montar(CONFIG_FRONT);
+    const vencendo = { ...SUPERVISOR, tokenExpiraEm: new Date('2026-11-27T12:00:00Z') };
+
+    expect(await service.enviarLembrete(vencendo, MANTER_ATE, AGORA)).toEqual({ linkNovo: true });
+
+    // Token novo antes do envio; linkEnviadoEm depois.
+    expect(prisma.signatario.update.mock.calls[0][0].data).toHaveProperty('tokenHash');
+    expect(prisma.signatario.update.mock.calls[1][0].data).toHaveProperty('linkEnviadoEm');
+    const mensagem = email.enviar.mock.calls[0][0];
+    expect(mensagem.para).toBe('sup@exemplo.com');
+    expect(mensagem.assunto).toMatch(/^Lembrete:/);
+    expect(mensagem.texto).toMatch(/https:\/\/ses\.exemplo\/assinar\/\S+/);
+    expect(mensagem.texto).toContain('os links de e-mails anteriores deixaram de valer');
+  });
+
+  it('o representante da UNDB recebe só o endereço do sistema, sem link', async () => {
+    const { service, prisma, email } = montar(CONFIG_FRONT);
+
+    expect(
+      await service.enviarLembrete(
+        {
+          ...SUPERVISOR,
+          id: 's4',
+          nome: 'Rep UNDB',
+          email: 'rep@undb.edu.br',
+          papel: PapelSignatario.REPRESENTANTE_UNDB,
+          linkEnviadoEm: null,
+          tokenExpiraEm: null,
+        },
+        MANTER_ATE,
+        AGORA,
+      ),
+    ).toEqual({ linkNovo: false });
+
+    expect(prisma.signatario.update).not.toHaveBeenCalled();
+    const mensagem = email.enviar.mock.calls[0][0];
+    expect(mensagem.para).toBe('rep@undb.edu.br');
+    expect(mensagem.texto).toContain('https://ses.exemplo');
+    expect(mensagem.texto).not.toContain('/assinar/');
   });
 });
 
@@ -898,8 +1069,10 @@ describe('AssinaturasService.assinarPorLink', () => {
 });
 
 describe('AssinaturasService.urlDocumentoPorLink', () => {
+  const EVIDENCIA = { ip: '200.1.2.3', userAgent: 'Firefox/140' };
+
   it('confere o código e devolve URL temporária do PDF', async () => {
-    const { service, prisma, storage } = montar();
+    const { service, prisma, storage, auditoria } = montar();
     prisma.signatario.findUnique.mockResolvedValue(
       signatarioDoLink({
         otpHash: await hash('012345'),
@@ -907,7 +1080,7 @@ describe('AssinaturasService.urlDocumentoPorLink', () => {
       }),
     );
 
-    const resposta = await service.urlDocumentoPorLink(TOKEN, '012345');
+    const resposta = await service.urlDocumentoPorLink(TOKEN, '012345', EVIDENCIA);
 
     expect(resposta.url).toBe('https://storage/assinada');
     expect(storage.urlAssinada).toHaveBeenCalledWith(
@@ -916,16 +1089,31 @@ describe('AssinaturasService.urlDocumentoPorLink', () => {
       'application/pdf',
       300,
     );
+    // Download pelo link: sem usuário, com o signatário e a origem.
+    expect(auditoria.registrarAcesso).toHaveBeenCalledWith(
+      { ip: '200.1.2.3' },
+      {
+        acao: 'DOWNLOAD',
+        entidade: 'documento',
+        entidadeId: 'd1',
+        dadosDepois: {
+          signatarioId: 's1',
+          papel: PapelSignatario.SUPERVISOR,
+          userAgent: 'Firefox/140',
+        },
+      },
+    );
   });
 
   it('sem código válido não gera URL', async () => {
-    const { service, prisma, storage } = montar();
+    const { service, prisma, storage, auditoria } = montar();
     prisma.signatario.findUnique.mockResolvedValue(signatarioDoLink());
 
-    await expect(service.urlDocumentoPorLink(TOKEN, '012345')).rejects.toBeInstanceOf(
+    await expect(service.urlDocumentoPorLink(TOKEN, '012345', EVIDENCIA)).rejects.toBeInstanceOf(
       GoneException,
     );
     expect(storage.urlAssinada).not.toHaveBeenCalled();
+    expect(auditoria.registrarAcesso).not.toHaveBeenCalled();
   });
 });
 

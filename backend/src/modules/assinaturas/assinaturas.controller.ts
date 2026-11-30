@@ -11,7 +11,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Perfil } from '../../generated/prisma/enums.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { Perfis } from '../auth/perfis.decorator.js';
+import { PerfisGuard } from '../auth/perfis.guard.js';
 import { UsuarioAtual, type UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { AssinaturasService } from './assinaturas.service.js';
 import { AssinarLogadoDto, AssinarPorLinkDto } from './dto/assinar.dto.js';
@@ -44,8 +47,13 @@ export class AssinaturasController {
   // Com o código válido, devolve uma URL temporária (5 min) do PDF.
   @Post('link/:token/documento')
   @HttpCode(200)
-  urlDocumento(@Param('token') token: string, @Body() dto: VerificarOtpDto) {
-    return this.assinaturas.urlDocumentoPorLink(token, dto.codigo);
+  urlDocumento(
+    @Param('token') token: string,
+    @Body() dto: VerificarOtpDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.assinaturas.urlDocumentoPorLink(token, dto.codigo, { ip, userAgent });
   }
 
   @Post('link/:token/assinar')
@@ -62,7 +70,8 @@ export class AssinaturasController {
   @Post('signatarios/:id/assinar')
   @HttpCode(201)
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PerfisGuard)
+  @Perfis(Perfil.REPRESENTANTE_UNDB)
   assinarLogado(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AssinarLogadoDto,
@@ -87,7 +96,8 @@ export class AssinaturasController {
   @Post('processos/:processoId/iniciar')
   @HttpCode(200)
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PerfisGuard)
+  @Perfis(Perfil.COORDENACAO_SES)
   iniciar(
     @Param('processoId', ParseUUIDPipe) processoId: string,
     @UsuarioAtual() usuario: UsuarioAutenticado,
@@ -96,10 +106,13 @@ export class AssinaturasController {
   }
 
   // Manda de novo os links que falharam no envio.
+  // Reenvio é da coordenação (decisão de TL 26/11): ela acompanha as
+  // assinaturas (Figma #9/04–05), e cada reenvio invalida o link anterior.
   @Post('processos/:processoId/reenviar-links')
   @HttpCode(200)
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PerfisGuard)
+  @Perfis(Perfil.COORDENACAO_SES)
   reenviarLinksPendentes(
     @Param('processoId', ParseUUIDPipe) processoId: string,
     @UsuarioAtual() usuario: UsuarioAutenticado,
@@ -110,7 +123,8 @@ export class AssinaturasController {
   @Post('signatarios/:id/reenviar-link')
   @HttpCode(200)
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PerfisGuard)
+  @Perfis(Perfil.COORDENACAO_SES)
   reenviarLink(
     @Param('id', ParseUUIDPipe) id: string,
     @UsuarioAtual() usuario: UsuarioAutenticado,
