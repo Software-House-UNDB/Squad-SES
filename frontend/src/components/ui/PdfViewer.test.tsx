@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import PdfViewer from './PdfViewer.tsx';
 
 const getDocument = vi.fn();
@@ -54,8 +54,11 @@ describe('PdfViewer', () => {
     await screen.findByText('1 página');
     await userEvent.click(screen.getByRole('button', { name: 'Aumentar zoom' }));
     expect(screen.getByText('125%')).toBeInTheDocument();
-    for (let i = 0; i < 4; i++) await userEvent.click(screen.getByRole('button', { name: 'Diminuir zoom' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Diminuir zoom' })).toBeDisabled());
+    for (let i = 0; i < 4; i++)
+      await userEvent.click(screen.getByRole('button', { name: 'Diminuir zoom' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Diminuir zoom' })).toBeDisabled(),
+    );
     expect(screen.getByText('50%')).toBeInTheDocument();
   });
 
@@ -95,6 +98,12 @@ describe('PdfViewer', () => {
     };
 
     it('informa o progresso e só avisa o fim ao chegar embaixo', async () => {
+      // Depois de desenhar, o componente agenda um requestAnimationFrame para o caso de documento
+      // que já cabe na tela (coberto no teste "avisa quando o documento já cabe na tela"). No jsdom
+      // a área tem altura 0; se esse frame rodasse antes de definirmos as alturas abaixo, o documento
+      // seria dado como lido a 100% e o teste ficava instável. Aqui só a rolagem conta.
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+      onTestFinished(() => raf.mockRestore());
       getDocument.mockReturnValue(pdfFalso(3));
       const aoFim = vi.fn();
       const progresso = vi.fn();
