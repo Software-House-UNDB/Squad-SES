@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PdfViewer from './PdfViewer.tsx';
@@ -79,5 +79,94 @@ describe('PdfViewer', () => {
     await screen.findByText('1 página');
     expect(getDocument).toHaveBeenCalledTimes(1);
     expect(aoFim).toHaveBeenCalledTimes(1);
+  });
+
+  describe('leitura obrigatória (rolagem até o fim)', () => {
+    // O jsdom não faz layout: o teste informa o tamanho do conteúdo (1000px) e da janela (300px) da área rolável.
+    function areaRolavel() {
+      const area = screen.getByLabelText('Apólice', { selector: '.pdf-viewer__area' });
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 300 });
+      return area;
+    }
+    const rolar = (area: HTMLElement, topo: number) => {
+      area.scrollTop = topo;
+      fireEvent.scroll(area);
+    };
+
+    it('informa o progresso e só avisa o fim ao chegar embaixo', async () => {
+      getDocument.mockReturnValue(pdfFalso(3));
+      const aoFim = vi.fn();
+      const progresso = vi.fn();
+      render(
+        <PdfViewer
+          url="https://exemplo.test/a.pdf"
+          titulo="Apólice"
+          onChegouAoFim={aoFim}
+          onProgresso={progresso}
+        />,
+      );
+      await screen.findByText('3 páginas');
+      const area = areaRolavel();
+
+      rolar(area, 350);
+      expect(progresso).toHaveBeenLastCalledWith(50);
+      expect(aoFim).not.toHaveBeenCalled();
+
+      rolar(area, 700);
+      expect(progresso).toHaveBeenLastCalledWith(100);
+      expect(aoFim).toHaveBeenCalledTimes(1);
+
+      rolar(area, 600);
+      rolar(area, 700);
+      expect(aoFim).toHaveBeenCalledTimes(1);
+    });
+
+    it('não conta como lido enquanto as páginas ainda estão sendo desenhadas', async () => {
+      let liberar!: () => void;
+      const trava = new Promise<void>((resolve) => (liberar = resolve));
+      getDocument.mockReturnValue({
+        promise: Promise.resolve({
+          numPages: 2,
+          getPage: async (n: number) => {
+            if (n === 2) await trava;
+            return {
+              getViewport: () => ({ width: 100, height: 140 }),
+              render: () => ({ promise: Promise.resolve() }),
+            };
+          },
+        }),
+        destroy: vi.fn(),
+      });
+      const aoFim = vi.fn();
+      render(<PdfViewer url="https://exemplo.test/a.pdf" titulo="Apólice" onChegouAoFim={aoFim} />);
+      const area = await waitFor(() => areaRolavel());
+
+      // Só a 1ª página existe: chegar ao fim dela não é chegar ao fim do documento.
+      rolar(area, 700);
+      expect(aoFim).not.toHaveBeenCalled();
+
+      liberar();
+      await screen.findByText('2 páginas');
+      rolar(area, 700);
+      expect(aoFim).toHaveBeenCalledTimes(1);
+    });
+
+    it('mostra "Página X de N" e o cabeçalho quando pedido', async () => {
+      getDocument.mockReturnValue(pdfFalso(3));
+      render(
+        <PdfViewer
+          url="https://exemplo.test/a.pdf"
+          titulo="Apólice"
+          cabecalho="TCE - Ana.pdf"
+          mostrarPaginaAtual
+        />,
+      );
+      expect(await screen.findByText('Página 1 de 3')).toBeInTheDocument();
+      expect(screen.getByText('TCE - Ana.pdf')).toBeInTheDocument();
+
+      rolar(areaRolavel(), 700);
+      expect(screen.getByText('Página 3 de 3')).toBeInTheDocument();
+    });
   });
 });

@@ -5,6 +5,7 @@ import Cadastro from './pages/Cadastro.tsx';
 import CadastroSucesso from './pages/CadastroSucesso.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
+import AssinaturaSignatario from './pages/Assinatura/AssinaturaSignatario.tsx';
 import AppShell from './components/layout/AppShell.tsx';
 import OficiosLista from './pages/Oficios/OficiosLista.tsx';
 import AnaliseProcesso from './pages/AnaliseProcesso/AnaliseProcesso.tsx';
@@ -25,6 +26,8 @@ export default function App() {
       <Route path="/cadastro" element={<Cadastro />} />
       <Route path="/cadastro/sucesso" element={<CadastroSucesso />} />
       <Route path="/acesso-negado" element={<AcessoNegado />} />
+      {/* Pública: supervisor, diretor da ESP-MA e estagiário assinam pelo link do e-mail, sem login (RF-04). */}
+      <Route path="/assinar/:token" element={<AssinaturaSignatario />} />
 
       {/* Qualquer usuário autenticado */}
       <Route element={<ProtectedRoute />}>
