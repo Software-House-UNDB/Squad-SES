@@ -1,4 +1,4 @@
-import type { EstagiarioParaTce } from '../../src/modules/tce/tce-dados.js';
+import type { EstagiarioParaTce, ValidacaoTce } from '../../src/modules/tce/tce-dados.js';
 
 // Dados fictícios do TCE para os testes.
 export const CONFIG_TCE: Record<string, string> = {
@@ -13,6 +13,11 @@ export const CONFIG_TCE: Record<string, string> = {
   TCE_IE_REPRESENTANTE_NOME: 'Beltrano',
   TCE_IE_REPRESENTANTE_CPF: '000.000.000-00',
   TCE_IE_REPRESENTANTE_RG: '0000000',
+};
+
+export const VALIDACAO_TCE: ValidacaoTce = {
+  codigo: '7K3M-9QX2-HV4T',
+  url: 'https://ses.exemplo/validar/7K3M-9QX2-HV4T',
 };
 
 export function estagiarioCompleto(extra: Partial<EstagiarioParaTce> = {}): EstagiarioParaTce {

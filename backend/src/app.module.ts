@@ -9,6 +9,7 @@ import { DocumentosModule } from './modules/documentos/documentos.module.js';
 import { AssinaturasModule } from './modules/assinaturas/assinaturas.module.js';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { ComentariosModule } from './modules/comentarios/comentarios.module.js';
+import { DossieModule } from './modules/dossie/dossie.module.js';
 import { TceModule } from './modules/tce/tce.module.js';
 import { LembretesModule } from './modules/lembretes/lembretes.module.js';
 import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
@@ -24,6 +25,7 @@ import { HealthController } from './health/health.controller.js';
     ComentariosModule,
     AssinaturasModule,
     AuditoriaModule,
+    DossieModule,
     TceModule,
     LembretesModule,
     UsuariosModule,

@@ -40,7 +40,9 @@ const TCE_ANTIGO = {
 
 const sha256 = (conteudo: Buffer) => createHash('sha256').update(conteudo).digest('hex');
 
-function montar(config: Record<string, string | undefined> = CONFIG_TCE) {
+const CONFIG_COM_FRONT = { ...CONFIG_TCE, FRONTEND_URL: 'https://ses.exemplo/' };
+
+function montar(config: Record<string, string | undefined> = CONFIG_COM_FRONT) {
   let sequencia = 0;
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([{ status: StatusProcesso.aprovado }]),
@@ -122,6 +124,26 @@ describe('TceService.gerar', () => {
     expect(resposta.substituidos).toBe(1);
     expect(resposta.tces).toHaveLength(2);
     expect(JSON.stringify(resposta)).not.toContain('storageKey');
+  });
+
+  it('cada TCE nasce com o próprio código de validação, impresso no PDF e gravado no documento', async () => {
+    const { service, tx, renderizador } = montar();
+
+    await service.gerar('p1', COORDENACAO);
+
+    const [lista] = renderizador.renderizarTces.mock.calls[0];
+    const codigos = tx.documento.create.mock.calls.map(([{ data }]) => data.codigoValidacao);
+    expect(codigos).toHaveLength(2);
+    expect(new Set(codigos).size).toBe(2);
+    codigos.forEach((codigo: string, i: number) => {
+      expect(codigo).toMatch(/^[0-9A-HJKMNP-TV-Z]{12}$/);
+      const formatado = codigo.match(/.{4}/g)!.join('-');
+      expect(lista[i]).toMatchObject({
+        codigo_validacao: formatado,
+        // Sem barra dupla: a barra do fim do FRONTEND_URL sai.
+        url_validacao: `https://ses.exemplo/validar/${formatado}`,
+      });
+    });
   });
 
   it('trava o processo e confere o status de novo dentro da transação', async () => {

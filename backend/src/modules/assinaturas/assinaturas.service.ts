@@ -28,6 +28,7 @@ import { calcularSha256 } from '../documentos/arquivo.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { escopoProcesso } from '../auth/escopo-processo.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
+import { urlDoFrontend } from '../../common/frontend-url.js';
 import { formatarCodigo, gerarCodigoValidacao } from './codigo-validacao.js';
 import {
   emailCodigoOtp,
@@ -225,7 +226,8 @@ export class AssinaturasService {
       ];
       const existentes = new Set(documento.signatarios.map(({ papel }) => papel));
 
-      // Código público de validação (RF-17): nasce junto com os signatários.
+      // Código público de validação (RF-17). O TCE gerado pelo sistema já nasce
+      // com ele (impresso no PDF); aqui só sobra o documento que chegou sem código.
       if (!documento.codigoValidacao) {
         await tx.documento.update({
           where: { id: documento.id },
@@ -783,7 +785,7 @@ export class AssinaturasService {
   }
 
   private urlDoFrontend(): string {
-    return (this.config.get<string>('FRONTEND_URL') || 'http://localhost:5173').replace(/\/+$/, '');
+    return urlDoFrontend(this.config.get<string>('FRONTEND_URL'));
   }
 
   // O diretor da ESP-MA é sempre a mesma pessoa: vem da configuração.

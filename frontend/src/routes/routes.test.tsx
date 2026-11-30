@@ -24,9 +24,14 @@ describe('rotas protegidas por perfil', () => {
     expect(heading('Entrar')).toBeInTheDocument();
   });
 
-  it('mantém públicas as telas de cadastro', () => {
+  it('redireciona /cadastro para o login (MVP sem autocadastro)', () => {
     renderApp('/cadastro');
-    expect(heading('Criar conta')).toBeInTheDocument();
+    expect(heading('Entrar')).toBeInTheDocument();
+  });
+
+  it('redireciona /cadastro/sucesso para o login', () => {
+    renderApp('/cadastro/sucesso');
+    expect(heading('Entrar')).toBeInTheDocument();
   });
 
   it('coordenação acessa a análise de ofícios', () => {

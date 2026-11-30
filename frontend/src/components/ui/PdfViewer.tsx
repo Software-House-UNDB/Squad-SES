@@ -19,6 +19,14 @@ interface PdfViewerProps {
   titulo: string;
   /** Disparado uma vez quando o leitor rola até o fim do documento (usado na leitura obrigatória da assinatura). */
   onChegouAoFim?: () => void;
+  /** Avisa o quanto já foi rolado (0 a 100), a cada rolagem. Usado na barra de progresso da leitura obrigatória. */
+  onProgresso?: (percentual: number) => void;
+  /** Troca "N páginas" por "Página X de N", acompanhando a rolagem. */
+  mostrarPaginaAtual?: boolean;
+  /** Texto à esquerda da barra (ex.: nome do arquivo). Sem ele, a barra mostra só a contagem de páginas e o zoom. */
+  cabecalho?: string;
+  /** Classe extra no elemento raiz, para ajustar o tamanho conforme a tela. */
+  className?: string;
 }
 
 type Estado =
@@ -33,27 +41,64 @@ const MSG_ERRO =
  * Visualizador de PDF embutido (pdf.js). Mostra todas as páginas em rolagem contínua, com zoom.
  * O pdf.js só é carregado quando o componente aparece, para não pesar no bundle inicial.
  */
-export default function PdfViewer({ url, titulo, onChegouAoFim }: PdfViewerProps) {
+export default function PdfViewer({
+  url,
+  titulo,
+  onChegouAoFim,
+  onProgresso,
+  mostrarPaginaAtual = false,
+  cabecalho,
+  className,
+}: PdfViewerProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const paginasRef = useRef<HTMLDivElement>(null);
   const chegouAoFim = useRef(false);
+  /** Só vale como "leu até o fim" quando todas as páginas já foram desenhadas (senão a 1ª página sozinha já seria o fim). */
+  const desenhado = useRef(false);
   const onChegouAoFimRef = useRef(onChegouAoFim);
   const [estado, setEstado] = useState<Estado>({ fase: 'carregando' });
   const [documento, setDocumento] = useState<PDFDocumentProxy | null>(null);
   const [zoom, setZoom] = useState(1);
   const [tentativa, setTentativa] = useState(0);
+  const [paginaAtual, setPaginaAtual] = useState(1);
+  const onProgressoRef = useRef(onProgresso);
 
   useEffect(() => {
     onChegouAoFimRef.current = onChegouAoFim;
-  }, [onChegouAoFim]);
+    onProgressoRef.current = onProgresso;
+  }, [onChegouAoFim, onProgresso]);
 
   const verificarFim = useCallback(() => {
     const area = areaRef.current;
-    if (!area || chegouAoFim.current) return;
-    if (area.scrollTop + area.clientHeight >= area.scrollHeight - 2) {
-      chegouAoFim.current = true;
-      onChegouAoFimRef.current?.();
+    if (!area) return;
+    const noFim = area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
+
+    const paginas = paginasRef.current?.children;
+    if (paginas && paginas.length > 0) {
+      if (noFim) {
+        setPaginaAtual(paginas.length);
+      } else {
+        // Página que ocupa o terço de cima da área visível.
+        const referencia = area.scrollTop + area.clientHeight / 3 - (paginasRef.current?.offsetTop ?? 0);
+        let atual = 1;
+        for (let i = 0; i < paginas.length; i++) {
+          if ((paginas[i] as HTMLElement).offsetTop <= referencia) atual = i + 1;
+        }
+        setPaginaAtual(atual);
+      }
     }
+
+    // Só começa a contar quando o documento já foi desenhado (antes disso não há o que ler).
+    if (desenhado.current && !chegouAoFim.current) {
+      const rolavel = area.scrollHeight - area.clientHeight;
+      // scrollTop pode ficar negativo ou passar do limite no "puxa e solta" de celulares: trava em 0..100.
+      const pct = noFim || rolavel <= 0 ? 100 : Math.floor((area.scrollTop / rolavel) * 100);
+      onProgressoRef.current?.(Math.min(100, Math.max(0, pct)));
+    }
+
+    if (chegouAoFim.current || !noFim || !desenhado.current) return;
+    chegouAoFim.current = true;
+    onChegouAoFimRef.current?.();
   }, []);
 
   // Baixa e abre o documento só quando a URL muda (ou no "Tentar de novo"); o zoom não repete esse trabalho.
@@ -61,6 +106,9 @@ export default function PdfViewer({ url, titulo, onChegouAoFim }: PdfViewerProps
     let cancelado = false;
     let destruir: (() => void) | undefined;
     chegouAoFim.current = false;
+    desenhado.current = false;
+    // Documento novo começa no topo: não herda a posição de rolagem (e o "fim") do anterior.
+    if (areaRef.current) areaRef.current.scrollTop = 0;
 
     async function abrir() {
       try {
@@ -97,13 +145,17 @@ export default function PdfViewer({ url, titulo, onChegouAoFim }: PdfViewerProps
       try {
         const container = paginasRef.current;
         if (!container) return;
+        desenhado.current = false;
         container.replaceChildren();
-        const escala = ESCALA_BASE * zoom;
+        // Em tela estreita (celular) a página inteira tem que caber na largura; o zoom parte dessa medida.
+        const largura = container.clientWidth;
 
         for (let n = 1; n <= pdf.numPages; n++) {
           const pagina = await pdf.getPage(n);
           if (cancelado) return;
-          const viewport = pagina.getViewport({ scale: escala });
+          const larguraReal = pagina.getViewport({ scale: 1 }).width;
+          const ajuste = largura > 0 && larguraReal > 0 ? largura / larguraReal : ESCALA_BASE;
+          const viewport = pagina.getViewport({ scale: Math.min(ESCALA_BASE, ajuste) * zoom });
           const canvas = document.createElement('canvas');
           canvas.className = 'pdf-viewer__pagina';
           canvas.width = viewport.width;
@@ -115,6 +167,7 @@ export default function PdfViewer({ url, titulo, onChegouAoFim }: PdfViewerProps
           if (contexto) await pagina.render({ canvasContext: contexto, viewport }).promise;
         }
         if (cancelado) return;
+        desenhado.current = true;
         setEstado({ fase: 'pronto', paginas: pdf.numPages });
         // Documento curto que já cabe na tela: não há o que rolar, então conta como lido.
         requestAnimationFrame(verificarFim);
@@ -130,33 +183,43 @@ export default function PdfViewer({ url, titulo, onChegouAoFim }: PdfViewerProps
   }, [documento, zoom, titulo, verificarFim]);
 
   const pronto = estado.fase === 'pronto';
+  const info = (
+    <span className="pdf-viewer__info" aria-live="polite">
+      {pronto
+        ? mostrarPaginaAtual
+          ? `Página ${Math.min(paginaAtual, estado.paginas)} de ${estado.paginas}`
+          : `${estado.paginas} ${estado.paginas === 1 ? 'página' : 'páginas'}`
+        : ''}
+    </span>
+  );
 
   return (
-    <div className="pdf-viewer">
+    <div className={className ? `pdf-viewer ${className}` : 'pdf-viewer'}>
       <div className="pdf-viewer__barra" role="toolbar" aria-label="Controles do visualizador">
-        <span className="pdf-viewer__info" aria-live="polite">
-          {pronto ? `${estado.paginas} ${estado.paginas === 1 ? 'página' : 'páginas'}` : ''}
-        </span>
-        <div className="pdf-viewer__zoom">
-          <button
-            type="button"
-            className="pdf-viewer__botao"
-            aria-label="Diminuir zoom"
-            disabled={zoom <= ZOOM_MIN}
-            onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_PASSO))}
-          >
-            <Minus size={16} aria-hidden="true" />
-          </button>
-          <span className="pdf-viewer__percentual">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            className="pdf-viewer__botao"
-            aria-label="Aumentar zoom"
-            disabled={zoom >= ZOOM_MAX}
-            onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_PASSO))}
-          >
-            <Plus size={16} aria-hidden="true" />
-          </button>
+        {cabecalho ? <strong className="pdf-viewer__titulo">{cabecalho}</strong> : info}
+        <div className="pdf-viewer__direita">
+          {cabecalho && info}
+          <div className="pdf-viewer__zoom">
+            <button
+              type="button"
+              className="pdf-viewer__botao"
+              aria-label="Diminuir zoom"
+              disabled={zoom <= ZOOM_MIN}
+              onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_PASSO))}
+            >
+              <Minus size={16} aria-hidden="true" />
+            </button>
+            <span className="pdf-viewer__percentual">{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              className="pdf-viewer__botao"
+              aria-label="Aumentar zoom"
+              disabled={zoom >= ZOOM_MAX}
+              onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_PASSO))}
+            >
+              <Plus size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 

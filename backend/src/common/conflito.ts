@@ -7,6 +7,7 @@ export type ErroConflito =
   | 'transicao_invalida'
   | 'arquivo_repetido'
   | 'documento_em_assinatura'
+  | 'processo_nao_concluido'
   // Contas (LGPD): termo de uso trocou de versão; coordenação tentou se desativar.
   | 'termo_desatualizado'
   | 'auto_inativacao';

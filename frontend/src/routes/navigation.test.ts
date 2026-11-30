@@ -16,11 +16,12 @@ describe('menu por perfil', () => {
     ]);
   });
 
-  it('representante da IES vê início, novo processo e meus processos, sem seções vazias', () => {
+  it('representante da IES vê início, novo processo, meus processos e minhas assinaturas, sem seções vazias', () => {
     expect(links('REPRESENTANTE_UNDB')).toEqual([
       '/dashboard',
       '/gerenciamento/novo-processo',
       '/gerenciamento/meus-processos',
+      '/gerenciamento/minhas-assinaturas',
     ]);
     expect(navFor('REPRESENTANTE_UNDB')).toHaveLength(2);
   });

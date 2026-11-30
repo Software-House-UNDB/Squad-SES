@@ -1,3 +1,4 @@
+// Fora das rotas no MVP (só contas de demonstração). Volta na fase de autocadastro + aprovação (pós-MVP).
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout.tsx';
