@@ -39,7 +39,8 @@ export class ValidacaoService {
 
     return {
       codigo: formatarCodigo(documento.codigoValidacao!),
-      situacao: pendentes.length === 0 ? 'assinado' : 'pendente',
+      // O TCE já tem código antes do /iniciar: sem signatário ainda não é "assinado".
+      situacao: assinadas.length > 0 && pendentes.length === 0 ? 'assinado' : 'pendente',
       documento: {
         tipo: documento.tipo,
         descricao: DESCRICAO_TIPO[documento.tipo],

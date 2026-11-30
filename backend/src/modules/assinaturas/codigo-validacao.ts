@@ -13,6 +13,10 @@ export function gerarCodigoValidacao(): string {
 // "7K3M-9QX2-HV4T" para exibir; o banco guarda sem hífens.
 export const formatarCodigo = (codigo: string) => codigo.match(/.{4}/g)!.join('-');
 
+// Página pública do frontend que confere o documento (RF-17).
+export const urlDeValidacao = (frontend: string, codigo: string) =>
+  `${frontend}/validar/${formatarCodigo(codigo)}`;
+
 // Aceita o que a pessoa digitar: minúsculas, hífens, espaços e as letras que
 // o Crockford trata como dígitos (O = 0; I e L = 1). Inválido vira null.
 export function normalizarCodigo(entrada: string): string | null {

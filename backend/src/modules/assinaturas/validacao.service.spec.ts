@@ -70,6 +70,16 @@ describe('ValidacaoService.consultar', () => {
     expect((await service.consultar('7K3M9QX2HV4T')).situacao).toBe('assinado');
   });
 
+  it('TCE gerado mas ainda sem signatários (antes do /iniciar) não aparece como assinado', async () => {
+    const { service } = montar({ ...DOCUMENTO, signatarios: [] });
+
+    const resposta = await service.consultar('7K3M9QX2HV4T');
+
+    expect(resposta.situacao).toBe('pendente');
+    expect(resposta.assinaturas).toEqual([]);
+    expect(resposta.pendentes).toEqual([]);
+  });
+
   it('código mal formado responde 404 sem consultar o banco', async () => {
     const { service, prisma } = montar();
 

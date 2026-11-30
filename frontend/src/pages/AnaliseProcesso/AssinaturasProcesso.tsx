@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, FileSignature, Send, Wand2 } from 'lucide-react';
+import { CheckCircle2, Clock, Download, FileSignature, Send, Wand2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge.tsx';
 import {
   gerarTces,
@@ -15,6 +15,7 @@ import {
   reenviarLinks,
   type SignatarioDoDocumento,
 } from '../../services/assinaturasProcessoService.ts';
+import { baixarDossie } from '../../services/dossieService.ts';
 import { formatarData, tcesCompletos, type ProcessoAnalise } from './analise.ts';
 
 interface Props {
@@ -25,12 +26,19 @@ interface Props {
 }
 
 const dataHora = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Fortaleza' });
+  new Date(iso).toLocaleString('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Fortaleza',
+  });
 
 function mensagemDe(e: unknown, padrao: string): { texto: string; itens: string[] } {
   if (e instanceof OperacaoRecusadaError) return { texto: e.message, itens: e.pendencias };
   if (e instanceof TransicaoInvalidaError) {
-    return { texto: 'O status do processo mudou. Recarregue a página para ver a situação atual.', itens: [] };
+    return {
+      texto: 'O status do processo mudou. Recarregue a página para ver a situação atual.',
+      itens: [],
+    };
   }
   return { texto: padrao, itens: [] };
 }
@@ -109,11 +117,14 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                 onClick={() =>
                   void executar(async () => {
                     onAtualizado(await gerarTces(processo.id));
-                    setAviso('TCEs gerados. Confira os PDFs na lista de documentos antes de iniciar.');
+                    setAviso(
+                      'TCEs gerados. Confira os PDFs na lista de documentos antes de iniciar.',
+                    );
                   }, 'Não foi possível gerar os TCEs. Tente de novo.')
                 }
               >
-                <Wand2 size={16} aria-hidden="true" /> {tces.length > 0 ? 'Gerar TCEs de novo' : 'Gerar TCEs'}
+                <Wand2 size={16} aria-hidden="true" />{' '}
+                {tces.length > 0 ? 'Gerar TCEs de novo' : 'Gerar TCEs'}
               </button>
               <button
                 type="button"
@@ -142,7 +153,11 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
       {emAssinatura && assinaturas.isError && (
         <p className="ap-erro" role="alert">
           Não foi possível carregar as assinaturas.{' '}
-          <button type="button" className="ap-btn ap-btn--ghost ap-btn--sm" onClick={() => void assinaturas.refetch()}>
+          <button
+            type="button"
+            className="ap-btn ap-btn--ghost ap-btn--sm"
+            onClick={() => void assinaturas.refetch()}
+          >
             Tentar de novo
           </button>
         </p>
@@ -177,7 +192,9 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                   <span>
                     {feitas} de {doc.signatarios.length} assinaturas
                   </span>
-                  {doc.codigoValidacao && <code className="ap-assinaturas__codigo">{doc.codigoValidacao}</code>}
+                  {doc.codigoValidacao && (
+                    <code className="ap-assinaturas__codigo">{doc.codigoValidacao}</code>
+                  )}
                 </p>
                 <ul className="ap-assinaturas__lista">
                   {doc.signatarios.map((s) => (
@@ -200,6 +217,24 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
             );
           })}
         </>
+      )}
+
+      {podeAgir && status === 'concluido' && (
+        <div className="ap-acoes">
+          <button
+            type="button"
+            className="ap-btn ap-btn--primary"
+            disabled={ocupado}
+            onClick={() =>
+              void executar(async () => {
+                await baixarDossie(processo.id);
+                setAviso('Dossiê baixado com sucesso.');
+              }, 'Não foi possível baixar o dossiê. Tente de novo.')
+            }
+          >
+            <Download size={16} aria-hidden="true" /> Baixar dossiê
+          </button>
+        </div>
       )}
 
       {aviso && (
@@ -238,7 +273,8 @@ function LinhaSignatario({
   return (
     <li className="ap-assinaturas__signatario">
       <div>
-        <strong>{s.nome}</strong> <span className="ap-resumo__meta">· {PAPEL_ROTULO[s.papel] ?? s.papel}</span>
+        <strong>{s.nome}</strong>{' '}
+        <span className="ap-resumo__meta">· {PAPEL_ROTULO[s.papel] ?? s.papel}</span>
         <p className="ap-resumo__meta">
           {assinou
             ? `Assinou em ${dataHora(assinou.assinadoEm)} · ${assinou.metodo === 'SENHA' ? 'senha' : 'código por e-mail (OTP)'}`
@@ -254,7 +290,12 @@ function LinhaSignatario({
           <CheckCircle2 size={14} aria-hidden="true" /> Assinado
         </Badge>
       ) : podeReenviar && s.papel !== 'REPRESENTANTE_UNDB' ? (
-        <button type="button" className="ap-btn ap-btn--ghost ap-btn--sm" disabled={ocupado} onClick={onReenviar}>
+        <button
+          type="button"
+          className="ap-btn ap-btn--ghost ap-btn--sm"
+          disabled={ocupado}
+          onClick={onReenviar}
+        >
           Reenviar link
         </button>
       ) : (

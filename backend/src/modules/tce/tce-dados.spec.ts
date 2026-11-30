@@ -12,7 +12,7 @@ import {
   pendenciasTce,
   VARIAVEIS_TCE,
 } from './tce-dados.js';
-import { CONFIG_TCE, estagiarioCompleto } from '../../../test/fixtures/tce.js';
+import { CONFIG_TCE, estagiarioCompleto, VALIDACAO_TCE } from '../../../test/fixtures/tce.js';
 
 const lerDe = (fonte: Record<string, string | undefined>) => (nome: string) => fonte[nome];
 
@@ -142,6 +142,7 @@ describe('montarDadosTce', () => {
       config,
       // 01:30 UTC do dia 25 ainda é dia 24 em São Luís (UTC-3).
       new Date('2026-11-25T01:30:00Z'),
+      VALIDACAO_TCE,
     );
 
     expect(dados).toMatchObject({
@@ -161,6 +162,8 @@ describe('montarDadosTce', () => {
       dia: '24',
       mes: 'novembro',
       ano: '2026',
+      codigo_validacao: '7K3M-9QX2-HV4T',
+      url_validacao: 'https://ses.exemplo/validar/7K3M-9QX2-HV4T',
     });
   });
 
@@ -170,6 +173,7 @@ describe('montarDadosTce', () => {
       estagiarioCompleto({ responsavelNome: 'Resto de cadastro antigo' }),
       config,
       new Date(),
+      VALIDACAO_TCE,
     );
 
     expect(dados).toMatchObject({ is_menor: false, responsavel_nome: '' });
@@ -181,6 +185,7 @@ describe('montarDadosTce', () => {
       estagiarioCompleto({ menorIdade: true, responsavelNome: ' Maria Souza ' }),
       config,
       new Date(),
+      VALIDACAO_TCE,
     );
 
     expect(dados).toMatchObject({ is_menor: true, responsavel_nome: 'Maria Souza' });
@@ -192,6 +197,7 @@ describe('montarDadosTce', () => {
       estagiarioCompleto(),
       config,
       new Date(),
+      VALIDACAO_TCE,
     );
 
     expect(dados).toMatchObject({ is_obrigatorio: false, is_pos_graduacao: true });

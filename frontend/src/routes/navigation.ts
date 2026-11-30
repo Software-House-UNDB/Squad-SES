@@ -3,6 +3,7 @@ import {
   FileText,
   FolderOpen,
   House,
+  PenLine,
   Pen,
   Settings,
   User,
@@ -58,6 +59,12 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Análise de Ofícios',
         icon: FileText,
         perfis: ACCESS.analiseOficios,
+      },
+      {
+        to: '/gerenciamento/minhas-assinaturas',
+        label: 'Minhas assinaturas',
+        icon: PenLine,
+        perfis: ACCESS.minhasAssinaturas,
       },
       {
         to: '/gerenciamento/assinatura-termos',

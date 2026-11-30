@@ -58,6 +58,22 @@ desta pasta. --}}
       .rodape img {
         height: 1.4cm;
       }
+      /* Validação pública (RF-17): entre o fim do texto (espaco-base) e o rodapé */
+      .validacao {
+        position: absolute;
+        bottom: 2.12cm;
+        left: 1.5cm;
+        right: 2.3cm;
+        font-family: Arial, sans-serif;
+        font-size: 7pt;
+        line-height: 1;
+        white-space: nowrap;
+        color: #333;
+      }
+      .validacao a {
+        color: inherit;
+        text-decoration: none;
+      }
       .rodape div {
         flex: 1;
       }
@@ -124,6 +140,10 @@ desta pasta. --}}
         <strong>GOVERNO DO MARANHÃO</strong><br />
         Secretaria de Estado da Saúde do Maranhão<br />
         Escola de Saúde Pública do Estado do Maranhão
+      </div>
+      <div class="validacao">
+        Confira a autenticidade em <a href="{{url_validacao}}">{{url_validacao}}</a> · Código de
+        validação: <strong>{{codigo_validacao}}</strong>
       </div>
       <div class="rodape">
         <img src="assets/logo-espma.jpg" alt="ESP/MA" />

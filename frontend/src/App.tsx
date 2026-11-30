@@ -1,14 +1,15 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { Pen, User, Settings } from 'lucide-react';
 import Login from './pages/Login.tsx';
-import Cadastro from './pages/Cadastro.tsx';
-import CadastroSucesso from './pages/CadastroSucesso.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
+import AssinaturaSignatario from './pages/Assinatura/AssinaturaSignatario.tsx';
 import AppShell from './components/layout/AppShell.tsx';
 import OficiosLista from './pages/Oficios/OficiosLista.tsx';
 import AnaliseProcesso from './pages/AnaliseProcesso/AnaliseProcesso.tsx';
 import CorrecaoProcesso from './pages/MeusProcessos/CorrecaoProcesso.tsx';
+import AssinarTermo from './pages/MinhasAssinaturas/AssinarTermo.tsx';
+import MinhasAssinaturas from './pages/MinhasAssinaturas/MinhasAssinaturas.tsx';
 import MeusProcessos from './pages/MeusProcessos/MeusProcessos.tsx';
 import NovoProcesso from './pages/NovoProcesso/NovoProcesso.tsx';
 import ListaProcessos from './pages/Processos/ListaProcessos.tsx';
@@ -23,9 +24,10 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/cadastro" element={<Cadastro />} />
-      <Route path="/cadastro/sucesso" element={<CadastroSucesso />} />
+      <Route path="/cadastro/*" element={<Navigate to="/login" replace />} />
       <Route path="/acesso-negado" element={<AcessoNegado />} />
+      {/* Pública: supervisor, diretor da ESP-MA e estagiário assinam pelo link do e-mail, sem login (RF-04). */}
+      <Route path="/assinar/:token" element={<AssinaturaSignatario />} />
       {/* Validação pública do documento assinado (RF-17): sem login */}
       <Route path="/validar" element={<ValidarDocumento />} />
       <Route path="/validar/:codigo" element={<ValidarDocumento />} />
@@ -54,6 +56,15 @@ export default function App() {
 
           <Route element={<ProtectedRoute perfis={ACCESS.analiseProcesso} />}>
             <Route path="/gerenciamento/processos/:id" element={<AnaliseProcesso />} />
+          </Route>
+
+          {/* O representante da UNDB assina o TCE logado, confirmando a senha (RF-04). */}
+          <Route element={<ProtectedRoute perfis={ACCESS.minhasAssinaturas} />}>
+            <Route path="/gerenciamento/minhas-assinaturas" element={<MinhasAssinaturas />} />
+            <Route
+              path="/gerenciamento/minhas-assinaturas/:processoId/:documentoId"
+              element={<AssinarTermo />}
+            />
           </Route>
 
           <Route element={<ProtectedRoute perfis={ACCESS.assinaturaTermos} />}>
