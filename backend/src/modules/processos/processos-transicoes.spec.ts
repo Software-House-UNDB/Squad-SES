@@ -7,7 +7,12 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { describe, expect, it, vi } from 'vitest';
-import { Perfil, StatusProcesso, TipoDocumento } from '../../generated/prisma/enums.js';
+import {
+  Perfil,
+  StatusProcesso,
+  TipoDocumento,
+  TipoEstagio,
+} from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { ApontarPendenciaDto } from './dto/processo.dto.js';
@@ -21,10 +26,35 @@ type ProcessoFalso = {
   status: StatusProcesso;
   observacaoAnalise: string | null;
   criadoPorId: string;
+  tipoEstagio: TipoEstagio | null;
+  supervisorNome: string | null;
+  supervisorEmail: string | null;
 };
 
+// Estagiário com todos os dados do TCE e da assinatura preenchidos.
+const estagiario = (extra: object = {}) => ({
+  id: 'e1',
+  nome: 'Ana Souza',
+  cpf: '52998224725',
+  matricula: '2026001',
+  curso: 'Medicina',
+  email: 'ana@undb.edu.br',
+  cidade: 'São Luís',
+  uf: 'MA',
+  cep: '65000000',
+  dataInicio: new Date('2026-12-01'),
+  dataTermino: new Date('2027-05-31'),
+  horasPorDia: 6,
+  diasSemana: ['seg', 'ter', 'qua', 'qui', 'sex'],
+  horarioInicio: '07:00',
+  horarioFim: '13:00',
+  menorIdade: false,
+  responsavelNome: null,
+  ...extra,
+});
+
 // Pacote completo de um estagiário maior de idade (RF-08), para o "enviar" passar.
-const ESTAGIARIOS = [{ id: 'e1', nome: 'Ana Souza', menorIdade: false }];
+const ESTAGIARIOS = [estagiario()];
 const DOCUMENTOS = [
   { tipo: TipoDocumento.plano_atividades, estagiarioId: null },
   { tipo: TipoDocumento.apolice, estagiarioId: null },
@@ -43,6 +73,9 @@ function montar(
     status: StatusProcesso.rascunho,
     observacaoAnalise: null,
     criadoPorId: 'rep',
+    tipoEstagio: TipoEstagio.obrigatorio,
+    supervisorNome: 'Maria Souza',
+    supervisorEmail: 'maria@saude.ma.gov.br',
     ...inicial,
   };
   const tx = {
@@ -229,7 +262,12 @@ describe('ProcessosService: barramento do pacote incompleto no enviar (RF-08)', 
     async (status) => {
       const { tx, auditoria, service, atual } = montar(
         { status },
-        { estagiarios: [{ id: 'e2', nome: 'Bia Lima', menorIdade: true }], documentos: [] },
+        {
+          estagiarios: [
+            estagiario({ id: 'e2', nome: 'Bia Lima', menorIdade: true, responsavelNome: 'Rita' }),
+          ],
+          documentos: [],
+        },
       );
 
       const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
@@ -256,6 +294,90 @@ describe('ProcessosService: barramento do pacote incompleto no enviar (RF-08)', 
     expect((erro as BadRequestException).getResponse()).toMatchObject({
       erro: 'pacote_incompleto',
       pendencias: [{ campo: 'estagiarios', motivo: 'processo sem estagiários' }],
+    });
+  });
+
+  it('dados do TCE faltando: pendências com o nome do estagiário (mesma regra do #76)', async () => {
+    const { service } = montar({}, { estagiarios: [estagiario({ cidade: null, cep: '' })] });
+
+    const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
+
+    expect((erro as BadRequestException).getResponse()).toEqual({
+      erro: 'pacote_incompleto',
+      pendencias: [
+        { campo: 'cidade', motivo: 'Ana Souza: cidade não informada', estagiarioId: 'e1' },
+        { campo: 'cep', motivo: 'Ana Souza: CEP não informado', estagiarioId: 'e1' },
+      ],
+    });
+  });
+
+  it('tipo de estágio não informado: 400', async () => {
+    const { service } = montar({ tipoEstagio: null });
+
+    const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
+
+    expect((erro as BadRequestException).getResponse()).toMatchObject({
+      pendencias: [{ campo: 'tipoEstagio' }],
+    });
+  });
+
+  it('jornada acima do teto legal (#79): 400', async () => {
+    const { service } = montar(
+      {},
+      {
+        estagiarios: [estagiario({ horasPorDia: 8, horarioInicio: '07:00', horarioFim: '17:00' })],
+      },
+    );
+
+    const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
+
+    expect((erro as BadRequestException).getResponse()).toMatchObject({
+      erro: 'pacote_incompleto',
+      pendencias: expect.arrayContaining([
+        expect.objectContaining({
+          campo: 'horasPorDia',
+          motivo: expect.stringContaining('6 horas diárias'),
+          estagiarioId: 'e1',
+        }),
+      ]),
+    });
+  });
+
+  it('menor de idade sem nome do responsável: 400', async () => {
+    const { service } = montar(
+      {},
+      {
+        estagiarios: [estagiario({ menorIdade: true })],
+        documentos: [
+          ...DOCUMENTOS,
+          { tipo: TipoDocumento.documento_pessoal, estagiarioId: 'e1' },
+          { tipo: TipoDocumento.declaracao, estagiarioId: 'e1' },
+        ],
+      },
+    );
+
+    const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
+
+    expect((erro as BadRequestException).getResponse()).toMatchObject({
+      pendencias: [{ campo: 'responsavelNome', estagiarioId: 'e1' }],
+    });
+  });
+
+  it('sem supervisor e sem e-mail do estagiário: 400 (exigidos depois na assinatura)', async () => {
+    const { service } = montar(
+      { supervisorNome: null, supervisorEmail: '  ' },
+      { estagiarios: [estagiario({ email: null })] },
+    );
+
+    const erro = await erroDe(service.enviar('p1', REPRESENTANTE));
+
+    expect((erro as BadRequestException).getResponse()).toEqual({
+      erro: 'pacote_incompleto',
+      pendencias: [
+        { campo: 'supervisorNome', motivo: 'nome do supervisor não informado' },
+        { campo: 'supervisorEmail', motivo: 'e-mail do supervisor não informado' },
+        { campo: 'email', motivo: 'Ana Souza: e-mail não informado', estagiarioId: 'e1' },
+      ],
     });
   });
 

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { conflito } from '../../common/conflito.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { Prisma, Processo } from '../../generated/prisma/client.js';
 import { Perfil, StatusProcesso } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { escopoProcesso } from '../auth/escopo-processo.js';
@@ -14,7 +14,8 @@ import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { registrosDeAcesso } from '../auditoria/acesso-estagiarios.js';
 import { TRANSICOES, podeTransicionar, type AcaoProcesso } from './maquina-estados.js';
-import { pendenciasPacote } from './pacote.js';
+import { pendenciasTce } from '../tce/tce-dados.js';
+import { pendenciasPacote, pendenciasSignatarios, type PendenciaPacote } from './pacote.js';
 import {
   AnalisarProcessoDto,
   ApontarPendenciaDto,
@@ -151,8 +152,8 @@ export class ProcessosService {
   // Com pacote incompleto o processo não avança (RF-08): 400 com tudo o que falta
   // (mesmo formato de assinatura_incompleta e tce_incompleto).
   enviar(id: string, usuario: UsuarioAutenticado) {
-    return this.transicionar(id, 'enviar', usuario, {}, (tx) =>
-      this.garantirPacoteCompleto(tx, id),
+    return this.transicionar(id, 'enviar', usuario, {}, (tx, processo) =>
+      this.garantirPacoteCompleto(tx, processo),
     );
   }
 
@@ -182,7 +183,7 @@ export class ProcessosService {
     usuario: UsuarioAutenticado,
     extras: { observacaoAnalise?: string } = {},
     // Checagem extra antes de mudar o status, na mesma transação (ex.: barramento).
-    verificar?: (tx: Prisma.TransactionClient) => Promise<void>,
+    verificar?: (tx: Prisma.TransactionClient, processo: Processo) => Promise<void>,
   ) {
     const regra = TRANSICOES[acao];
     if (usuario.perfil !== regra.perfil) {
@@ -200,7 +201,7 @@ export class ProcessosService {
         );
       }
 
-      await verificar?.(tx);
+      await verificar?.(tx, antes);
 
       // A condição de status vai no próprio UPDATE (mesmo padrão do #70): se
       // outro pedido mudou o status entre a leitura e aqui, nada é alterado.
@@ -230,19 +231,58 @@ export class ProcessosService {
     });
   }
 
-  private async garantirPacoteCompleto(tx: Prisma.TransactionClient, processoId: string) {
+  // Barramento do "enviar" (RF-08), tudo de uma vez:
+  // 1. documentos do pacote (pacote.ts, espelho do front);
+  // 2. dados do TCE e teto de jornada: a MESMA regra da geração do TCE
+  //    (pendenciasTce, #76/#79), para o envio não deixar passar o que a
+  //    geração recusaria depois de aprovado;
+  // 3. dados que a ida para assinatura exige (supervisor e e-mails).
+  private async garantirPacoteCompleto(tx: Prisma.TransactionClient, processo: Processo) {
+    const processoId = processo.id;
     // Em sequência, não em Promise.all: consultas paralelas na mesma transação
     // interativa não são recomendadas pelo Prisma.
     const estagiarios = await tx.estagiario.findMany({
       where: { processoId },
-      select: { id: true, nome: true, menorIdade: true },
+      select: {
+        id: true,
+        nome: true,
+        cpf: true,
+        matricula: true,
+        curso: true,
+        email: true,
+        cidade: true,
+        uf: true,
+        cep: true,
+        dataInicio: true,
+        dataTermino: true,
+        horasPorDia: true,
+        diasSemana: true,
+        horarioInicio: true,
+        horarioFim: true,
+        menorIdade: true,
+        responsavelNome: true,
+      },
       orderBy: { nome: 'asc' },
     });
     const documentos = await tx.documento.findMany({
       where: { processoId },
       select: { tipo: true, estagiarioId: true },
     });
-    const pendencias = pendenciasPacote(estagiarios, documentos);
+
+    // As pendências do TCE vêm sem o nome; aqui ele entra no motivo, como no
+    // resto da lista, para a tela mostrar direto.
+    const nomes = new Map(estagiarios.map((e) => [e.id, e.nome]));
+    const comNome = (p: PendenciaPacote): PendenciaPacote =>
+      p.estagiarioId ? { ...p, motivo: `${nomes.get(p.estagiarioId)}: ${p.motivo}` } : p;
+
+    const pendencias = [
+      ...pendenciasPacote(estagiarios, documentos),
+      ...pendenciasTce({ tipoEstagio: processo.tipoEstagio, estagiarios })
+        // "processo sem estagiários" já vem do pacote.
+        .filter((p) => p.campo !== 'estagiarios')
+        .map(comNome),
+      ...pendenciasSignatarios(processo, estagiarios),
+    ];
     if (pendencias.length > 0) {
       throw new BadRequestException({ erro: 'pacote_incompleto', pendencias });
     }
