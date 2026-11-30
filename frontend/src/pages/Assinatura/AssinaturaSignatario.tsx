@@ -64,7 +64,13 @@ function CascaPublica({ larga = false, children }: { larga?: boolean; children: 
   );
 }
 
-function Icone({ icone: Icon, tom = 'primario' }: { icone: LucideIcon; tom?: 'primario' | 'sucesso' | 'aviso' }) {
+function Icone({
+  icone: Icon,
+  tom = 'primario',
+}: {
+  icone: LucideIcon;
+  tom?: 'primario' | 'sucesso' | 'aviso';
+}) {
   return (
     <div className={`assinatura__icone assinatura__icone--${tom}`} aria-hidden="true">
       <Icon size={28} />
@@ -85,8 +91,17 @@ function Aviso({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 /** Telas de "não dá para assinar por este link" (Figma Assinatura/08 e /09 e o que o backend mais devolve). */
-function LinkIndisponivel({ erro, onTentarDeNovo }: { erro: ErroAssinatura; onTentarDeNovo: () => void }) {
-  const conteudo: Record<string, { icone: LucideIcon; tom: 'sucesso' | 'aviso'; titulo: string; texto: string }> = {
+function LinkIndisponivel({
+  erro,
+  onTentarDeNovo,
+}: {
+  erro: ErroAssinatura;
+  onTentarDeNovo: () => void;
+}) {
+  const conteudo: Record<
+    string,
+    { icone: LucideIcon; tom: 'sucesso' | 'aviso'; titulo: string; texto: string }
+  > = {
     link_expirado: {
       icone: Clock,
       tom: 'aviso',
@@ -105,13 +120,15 @@ function LinkIndisponivel({ erro, onTentarDeNovo }: { erro: ErroAssinatura; onTe
       icone: AlertCircle,
       tom: 'aviso',
       titulo: 'Link inválido',
-      texto: 'Confira se copiou o endereço inteiro do e-mail. Se o problema continuar, peça um novo link à coordenação.',
+      texto:
+        'Confira se copiou o endereço inteiro do e-mail. Se o problema continuar, peça um novo link à coordenação.',
     },
     assinatura_encerrada: {
       icone: AlertCircle,
       tom: 'aviso',
       titulo: 'Assinaturas encerradas',
-      texto: 'Este processo não está mais aguardando assinaturas. Fale com a coordenação de estágio.',
+      texto:
+        'Este processo não está mais aguardando assinaturas. Fale com a coordenação de estágio.',
     },
   };
   const c = (erro.codigo && conteudo[erro.codigo]) || {
@@ -205,7 +222,10 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
       setEspera(INTERVALO_REENVIO_S);
       setEtapa('codigo');
     } catch (e) {
-      const err = lerErroAssinatura(e, 'Não foi possível enviar o código. Tente de novo em instantes.');
+      const err = lerErroAssinatura(
+        e,
+        'Não foi possível enviar o código. Tente de novo em instantes.',
+      );
       if (err.codigo === 'otp_recente') {
         // Já existe um código recente no e-mail: segue para digitá-lo e espera o tempo certo para reenviar.
         setEspera(err.aguardarSegundos ?? INTERVALO_REENVIO_S);
@@ -259,7 +279,12 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
   }
 
   // Erros sem volta: outra pessoa já assinou por este link, ele expirou ou o processo encerrou.
-  if (erro && ['ja_assinado', 'link_expirado', 'assinatura_encerrada', 'link_invalido'].includes(erro.codigo ?? '')) {
+  if (
+    erro &&
+    ['ja_assinado', 'link_expirado', 'assinatura_encerrada', 'link_invalido'].includes(
+      erro.codigo ?? '',
+    )
+  ) {
     return (
       <CascaPublica>
         <LinkIndisponivel erro={erro} onTentarDeNovo={() => setErro(null)} />
@@ -300,7 +325,12 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
 
           {erro && <Aviso titulo="Não foi possível enviar o código">{erro.mensagem}</Aviso>}
 
-          <button type="button" className="assinatura__botao" onClick={() => void pedirCodigo()} disabled={ocupado}>
+          <button
+            type="button"
+            className="assinatura__botao"
+            onClick={() => void pedirCodigo()}
+            disabled={ocupado}
+          >
             {ocupado ? 'Enviando código…' : 'Enviar código'}
           </button>
           {link.otpAtivo && (
@@ -308,7 +338,9 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
               Já tenho um código
             </button>
           )}
-          <p className="assinatura__rodape-cartao">Assinatura eletrônica simples · Lei nº 14.063/2020</p>
+          <p className="assinatura__rodape-cartao">
+            Assinatura eletrônica simples · Lei nº 14.063/2020
+          </p>
         </section>
       </CascaPublica>
     );
@@ -340,15 +372,17 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
 
           {erro && (
             <Aviso titulo={incorreto ? 'Código incorreto' : 'Não foi possível verificar'}>
-              {incorreto
-                ? `Confira o e-mail e tente de novo.${
-                    erro.tentativasRestantes === undefined
-                      ? ''
-                      : erro.tentativasRestantes === 1
-                        ? ' Resta 1 tentativa.'
-                        : ` Restam ${erro.tentativasRestantes} tentativas.`
-                  }`
-                : erro.mensagem}
+              {incorreto && erro.tentativasRestantes === 0
+                ? 'Tentativas esgotadas. Peça um novo código.'
+                : incorreto
+                  ? `Confira o e-mail e tente de novo.${
+                      erro.tentativasRestantes === undefined
+                        ? ''
+                        : erro.tentativasRestantes === 1
+                          ? ' Resta 1 tentativa.'
+                          : ` Restam ${erro.tentativasRestantes} tentativas.`
+                    }`
+                  : erro.mensagem}
             </Aviso>
           )}
 
@@ -366,7 +400,12 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
             {espera > 0 ? (
               <span className="assinatura__reenvio-espera">Reenviar código em {tempo(espera)}</span>
             ) : (
-              <button type="button" className="assinatura__link" onClick={() => void pedirCodigo()} disabled={ocupado}>
+              <button
+                type="button"
+                className="assinatura__link"
+                onClick={() => void pedirCodigo()}
+                disabled={ocupado}
+              >
                 Reenviar código
               </button>
             )}
@@ -380,14 +419,17 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
     const hash = comprovante.hashSha256;
     return (
       <CascaPublica>
-        <section className="assinatura__cartao assinatura__cartao--medio" aria-labelledby="assinatura-titulo">
+        <section
+          className="assinatura__cartao assinatura__cartao--medio"
+          aria-labelledby="assinatura-titulo"
+        >
           <Icone icone={CheckCircle2} tom="sucesso" />
           <h1 id="assinatura-titulo" className="assinatura__titulo">
             Documento assinado!
           </h1>
           <p className="assinatura__texto">
-            Sua assinatura foi registrada. Guarde o código de validação: qualquer pessoa pode conferir este
-            documento na página pública de validação.
+            Sua assinatura foi registrada. Guarde o código de validação: qualquer pessoa pode
+            conferir este documento na página pública de validação.
           </p>
 
           <dl className="assinatura__evidencias">
@@ -430,7 +472,9 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
           >
             Fechar
           </button>
-          {!podeFechar && <p className="assinatura__rodape-cartao">Você já pode fechar esta página.</p>}
+          {!podeFechar && (
+            <p className="assinatura__rodape-cartao">Você já pode fechar esta página.</p>
+          )}
           {comprovante.processoConcluido && (
             <p className="assinatura__rodape-cartao">
               Você foi o último signatário: o processo passou para Concluído.
@@ -458,9 +502,13 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
             onChegouAoFim={() => setLeuTudo(true)}
           />
           <div className="assinatura__progresso">
-            <div className={`assinatura__progresso-texto${leuTudo ? ' assinatura__progresso-texto--ok' : ''}`}>
+            <div
+              className={`assinatura__progresso-texto${leuTudo ? ' assinatura__progresso-texto--ok' : ''}`}
+            >
               <span role="status">
-                {leuTudo ? 'Você leu o documento até o fim' : 'Role até o fim do documento para liberar a assinatura'}
+                {leuTudo
+                  ? 'Você leu o documento até o fim'
+                  : 'Role até o fim do documento para liberar a assinatura'}
               </span>
               <strong>{leuTudo ? 100 : progresso}%</strong>
             </div>
@@ -504,7 +552,9 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
           </dl>
 
           <div className="assinatura__acao">
-            <label className={`assinatura__aceite${leuTudo ? '' : ' assinatura__aceite--desabilitado'}`}>
+            <label
+              className={`assinatura__aceite${leuTudo ? '' : ' assinatura__aceite--desabilitado'}`}
+            >
               <input
                 type="checkbox"
                 checked={aceite}
@@ -541,12 +591,21 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
           }}
           footer={
             expirouCodigo ? (
-              <button type="button" className="assinatura__botao assinatura__botao--auto" onClick={voltarAoCodigo}>
+              <button
+                type="button"
+                className="assinatura__botao assinatura__botao--auto"
+                onClick={voltarAoCodigo}
+              >
                 Pedir novo código
               </button>
             ) : (
               <>
-                <button type="button" className="btn-secondary" onClick={() => setConfirmando(false)} disabled={ocupado}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setConfirmando(false)}
+                  disabled={ocupado}
+                >
                   Voltar
                 </button>
                 <button
@@ -585,14 +644,16 @@ function Fluxo({ token, link }: { token: string; link: LinkAssinatura }) {
             <div>
               <p className="assinatura__aviso-titulo">Evidências registradas</p>
               <p>
-                Data e hora (UTC), endereço IP, navegador, método de autenticação, aceite "Li e concordo" e o hash
-                SHA-256 do PDF.
+                Data e hora (UTC), endereço IP, navegador, método de autenticação, aceite "Li e
+                concordo" e o hash SHA-256 do PDF.
               </p>
             </div>
           </div>
           {erro && (
             <Aviso titulo={expirouCodigo ? 'Código expirado' : 'Não foi possível assinar'}>
-              {expirouCodigo ? `${erro.mensagem}. Você precisará ler e assinar de novo.` : erro.mensagem}
+              {expirouCodigo
+                ? `${erro.mensagem}. Você precisará ler e assinar de novo.`
+                : erro.mensagem}
             </Aviso>
           )}
         </Modal>
