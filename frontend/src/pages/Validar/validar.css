@@ -48,6 +48,14 @@
   color: var(--color-text-muted);
 }
 
+.validar__ajuda {
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+}
+
 .validar__cartao {
   display: flex;
   flex-direction: column;
