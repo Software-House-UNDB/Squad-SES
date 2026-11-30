@@ -37,7 +37,7 @@ npm run build --workspace=backend
 npm run seed --workspace=backend
 ```
 
-O seed cria `coordenacao@ses.ma.gov.br` e `representante@undb.edu.br` com a senha definida em `SEED_SENHA` no `backend/.env` (veja `backend/.env.example`). Nunca commite a senha no repositório.
+O seed cria `coordenacao@ses.ma.gov.br` e `representante@undb.edu.br` com a senha definida em `SEED_SENHA` no `backend/.env` (veja `backend/.env.example`). Nunca commite a senha no repositório. No staging, use uma senha forte, diferente da de dev, e passe só para o time.
 
 ## Estrutura
 
