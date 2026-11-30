@@ -125,7 +125,7 @@ export default function Login() {
         </button>
 
         <p className="auth-form__switch">
-          Não possui conta? <Link to="/cadastro">Cadastre-se</Link>
+          Acesso restrito às contas da coordenação SES e da UNDB.
         </p>
       </form>
     </AuthLayout>
