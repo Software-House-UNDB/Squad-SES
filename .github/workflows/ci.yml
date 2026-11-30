@@ -95,9 +95,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    # Duas roles, como no Neon (#28): as migrations rodam com a dona do banco
+    # (DATABASE_URL_MIGRATE, lida pelo prisma.config.ts) e os testes com a
+    # ses_app, que não é dona de nada e só faz SELECT/INSERT na auditoria.
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ses_teste
-      DATABASE_URL_TESTE: postgresql://postgres:postgres@localhost:5432/ses_teste
+      DATABASE_URL_MIGRATE: postgresql://postgres:postgres@localhost:5432/ses_teste
+      DATABASE_URL: postgresql://ses_app:ses_app@localhost:5432/ses_teste
+      DATABASE_URL_TESTE: postgresql://ses_app:ses_app@localhost:5432/ses_teste
 
     steps:
       - uses: actions/checkout@v4
@@ -118,6 +122,14 @@ jobs:
       - name: Migrations
         working-directory: backend
         run: npx prisma migrate deploy
+
+      - name: Role da aplicação (ses_app)
+        run: |
+          psql "$DATABASE_URL_MIGRATE" -v ON_ERROR_STOP=1 -f backend/prisma/sql/role-app.sql
+          psql "$DATABASE_URL_MIGRATE" -v ON_ERROR_STOP=1 -c "ALTER ROLE ses_app PASSWORD 'ses_app'"
+
+      - name: Permissões da ses_app (critérios da #28)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/prisma/sql/verificar-role-app.sql
 
       - name: Testes de integração
         run: npm run test:e2e --workspace=backend
