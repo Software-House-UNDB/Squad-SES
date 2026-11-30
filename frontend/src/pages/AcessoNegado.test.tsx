@@ -10,7 +10,7 @@ describe('acesso negado', () => {
 
   it('"Voltar ao início" leva o representante ao dashboard, a sua tela inicial', async () => {
     loginAs('REPRESENTANTE_UNDB');
-    renderApp('/administracao/usuarios');
+    renderApp('/gerenciamento/processos');
     expect(screen.getByRole('heading', { name: 'Acesso negado' })).toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Voltar ao início' }));

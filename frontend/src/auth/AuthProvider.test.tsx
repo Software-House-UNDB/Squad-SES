@@ -11,7 +11,7 @@ describe('encerramento de sessão', () => {
 
   it('"Sair" no topo limpa a sessão e volta para o login', async () => {
     loginAs('COORDENACAO_SES');
-    renderApp('/gerenciamento/analise-oficios');
+    renderApp('/dashboard');
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sair' }));
 
@@ -22,7 +22,7 @@ describe('encerramento de sessão', () => {
   it('ao sair, descarta os dados em cache para não vazar para o próximo usuário', async () => {
     loginAs('COORDENACAO_SES');
     queryClient.setQueryData(['processos'], [{ id: 1 }]);
-    renderApp('/gerenciamento/analise-oficios');
+    renderApp('/dashboard');
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sair' }));
 

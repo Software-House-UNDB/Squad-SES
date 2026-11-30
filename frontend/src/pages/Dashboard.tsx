@@ -7,7 +7,8 @@ import type { Perfil } from '../types/auth.ts';
 import './Dashboard.css';
 
 const BOAS_VINDAS: Record<Perfil, string> = {
-  COORDENACAO_SES: 'Acompanhe os ofícios enviados pelas instituições e os termos aguardando assinatura.',
+  COORDENACAO_SES:
+    'Acompanhe os processos enviados pela UNDB, analise os documentos e as assinaturas dos termos.',
   REPRESENTANTE_UNDB:
     'Envie o pacote de documentos dos estagiários e acompanhe os processos da sua instituição, inclusive os devolvidos pela SES para correção.',
 };

@@ -5,15 +5,9 @@ const links = (perfil: Parameters<typeof navFor>[0]) =>
   navFor(perfil).flatMap((s) => s.items.map((i) => i.to));
 
 describe('menu por perfil', () => {
-  it('coordenação vê gerenciamento e administração', () => {
-    expect(links('COORDENACAO_SES')).toEqual([
-      '/dashboard',
-      '/gerenciamento/processos',
-      '/gerenciamento/analise-oficios',
-      '/gerenciamento/assinatura-termos',
-      '/administracao/usuarios',
-      '/administracao/configuracoes',
-    ]);
+  it('coordenação vê início e processos, sem Ofícios nem a seção Administração', () => {
+    expect(links('COORDENACAO_SES')).toEqual(['/dashboard', '/gerenciamento/processos']);
+    expect(navFor('COORDENACAO_SES').map((s) => s.label)).toEqual([undefined, 'Gerenciamento']);
   });
 
   it('representante da IES vê início, novo processo, meus processos e minhas assinaturas, sem seções vazias', () => {
@@ -25,6 +19,21 @@ describe('menu por perfil', () => {
     ]);
     expect(navFor('REPRESENTANTE_UNDB')).toHaveLength(2);
   });
+});
+
+describe('telas ainda não implementadas', () => {
+  it.each(['COORDENACAO_SES', 'REPRESENTANTE_UNDB'] as const)(
+    'não aparecem no menu de %s',
+    (perfil) => {
+      for (const path of [
+        '/gerenciamento/assinatura-termos',
+        '/administracao/usuarios',
+        '/administracao/configuracoes',
+      ]) {
+        expect(links(perfil)).not.toContain(path);
+      }
+    },
+  );
 });
 
 describe('initialsFromEmail', () => {
