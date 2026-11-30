@@ -55,7 +55,18 @@ export async function reenviarLink(signatarioId: string): Promise<void> {
   await api.post(`/assinaturas/signatarios/${signatarioId}/reenviar-link`);
 }
 
-/** Reenvia os links de todos os signatários que ainda não assinaram. Só coordenação. */
-export async function reenviarLinks(processoId: string): Promise<void> {
-  await api.post(`/assinaturas/processos/${processoId}/reenviar-links`);
+export interface EnvioDeLinks {
+  enviados: number;
+  falhas: { signatarioId: string; papel: PapelSignatario }[];
+}
+
+/**
+ * Manda o link a quem ainda não assinou **e nunca o recebeu** (falha de e-mail no início). Quem já
+ * recebeu fica de fora: para essa pessoa vale `reenviarLink`. Só coordenação.
+ */
+export async function reenviarLinks(processoId: string): Promise<EnvioDeLinks> {
+  const { data } = await api.post<EnvioDeLinks>(
+    `/assinaturas/processos/${processoId}/reenviar-links`,
+  );
+  return data;
 }

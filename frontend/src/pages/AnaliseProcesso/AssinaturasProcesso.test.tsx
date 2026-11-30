@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
+import * as assinaturas from '../../services/assinaturasProcessoService.ts';
 import * as dossie from '../../services/dossieService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
 import AssinaturasProcesso from './AssinaturasProcesso.tsx';
@@ -14,6 +15,7 @@ vi.mock('../../services/assinaturasProcessoService.ts', async (original) => {
   return {
     ...real,
     listarAssinaturas: vi.fn().mockResolvedValue({ id: 'p1', status: 'concluido', documentos: [] }),
+    reenviarLinks: vi.fn(),
   };
 });
 
@@ -83,4 +85,35 @@ describe('AssinaturasProcesso — Baixar dossiê', () => {
     abrir('concluido', false);
     expect(screen.queryByRole('button', { name: /Baixar dossiê/ })).not.toBeInTheDocument();
   });
+});
+
+describe('AssinaturasProcesso — Reenviar links pendentes', () => {
+  beforeEach(() => {
+    clearSession();
+    queryClient.clear();
+  });
+
+  const falha = { signatarioId: 's1', papel: 'SUPERVISOR' as const };
+
+  it.each([
+    [0, 0, 'status', 'Nenhum link novo foi enviado'],
+    [2, 0, 'status', 'Links enviados: 2.'],
+    [1, 1, 'alert', 'Links que não saíram: 1.'],
+  ] as const)(
+    'diz o que a API fez: %i enviados, %i falhas',
+    async (enviados, quantasFalhas, papel, texto) => {
+      vi.mocked(assinaturas.reenviarLinks).mockResolvedValue({
+        enviados,
+        falhas: Array.from({ length: quantasFalhas }, () => falha),
+      });
+      abrir('aguardando_assinaturas');
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Reenviar links pendentes' }),
+      );
+      await waitFor(() =>
+        expect(screen.getAllByRole(papel).some((el) => el.textContent?.includes(texto))).toBe(true),
+      );
+      expect(screen.queryByText(/reenviados a quem ainda não assinou/)).not.toBeInTheDocument();
+    },
+  );
 });

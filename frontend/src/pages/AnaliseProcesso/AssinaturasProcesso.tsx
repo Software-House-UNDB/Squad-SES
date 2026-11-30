@@ -172,9 +172,20 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                 disabled={ocupado}
                 onClick={() =>
                   void executar(async () => {
-                    await reenviarLinks(processo.id);
+                    const { enviados, falhas } = await reenviarLinks(processo.id);
                     await assinaturas.refetch();
-                    setAviso('Links reenviados a quem ainda não assinou.');
+                    if (falhas.length > 0) {
+                      setErro({
+                        texto: `Links que não saíram: ${falhas.length}. Tente de novo em instantes.`,
+                        itens: [],
+                      });
+                    } else {
+                      setAviso(
+                        enviados > 0
+                          ? `Links enviados: ${enviados}.`
+                          : 'Nenhum link novo foi enviado: quem falta assinar já recebeu o seu. Para mandar de novo, use "Reenviar link" na linha da pessoa.',
+                      );
+                    }
                   }, 'Não foi possível reenviar os links. Tente de novo.')
                 }
               >
