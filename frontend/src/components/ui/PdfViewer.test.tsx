@@ -84,6 +84,34 @@ describe('PdfViewer', () => {
     expect(aoFim).toHaveBeenCalledTimes(1);
   });
 
+  it('em tela de alta densidade, desenha com mais pixels sem mudar o tamanho na tela', async () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const render3x = vi.fn(() => ({ promise: Promise.resolve() }));
+    getDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 100 * scale,
+            height: 140 * scale,
+          }),
+          render: render3x,
+        }),
+      }),
+      destroy: vi.fn(),
+    });
+    render(<PdfViewer url="https://exemplo.test/a.pdf" titulo="Apólice" />);
+    await screen.findByText('1 página');
+    const canvas = screen.getByRole('img') as HTMLCanvasElement;
+    // jsdom não tem largura: vale a ESCALA_BASE (1,4) → 140 px na tela; a densidade é limitada a 2.
+    expect(canvas.style.width).toBe('140px');
+    expect(canvas.width).toBe(280);
+    expect(render3x).toHaveBeenCalledWith(
+      expect.objectContaining({ transform: [2, 0, 0, 2, 0, 0] }),
+    );
+  });
+
   describe('leitura obrigatória (rolagem até o fim)', () => {
     // O jsdom não faz layout: o teste informa o tamanho do conteúdo (1000px) e da janela (300px) da área rolável.
     function areaRolavel() {
