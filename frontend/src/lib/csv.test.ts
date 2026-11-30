@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatarDataCSV, gerarCSV, gerarLinhaCSV } from './csv.ts';
+import { formatarDataCSV, gerarCSV, gerarLinhaCSV, hojeEmSaoPaulo } from './csv.ts';
 
 describe('gerarLinhaCSV', () => {
   it('junta campos simples com ponto-e-vírgula', () => {
@@ -30,7 +30,13 @@ describe('gerarCSV', () => {
   });
 
   it('usa CRLF como separador de linhas', () => {
-    const csv = gerarCSV(['Col1', 'Col2'], [['a', 'b'], ['c', 'd']]);
+    const csv = gerarCSV(
+      ['Col1', 'Col2'],
+      [
+        ['a', 'b'],
+        ['c', 'd'],
+      ],
+    );
     expect(csv).toBe('\uFEFFCol1;Col2\r\na;b\r\nc;d\r\n');
   });
 
@@ -49,7 +55,7 @@ describe('formatarDataCSV', () => {
   it('formata data ISO em dd/mm/aaaa HH:mm no fuso de SP', () => {
     // 2026-11-10T13:20:00.000Z → no fuso America/Sao_Paulo (UTC-3) = 10:20
     const resultado = formatarDataCSV('2026-11-10T13:20:00.000Z');
-    expect(resultado).toBe('10/11/2026, 10:20');
+    expect(resultado).toBe('10/11/2026 10:20');
   });
 
   it('retorna string vazia para null', () => {
@@ -58,5 +64,21 @@ describe('formatarDataCSV', () => {
 
   it('retorna string vazia para undefined', () => {
     expect(formatarDataCSV(undefined)).toBe('');
+  });
+});
+
+describe('proteções extras', () => {
+  it('neutraliza campos que o Excel trataria como fórmula', () => {
+    expect(gerarLinhaCSV(['=SOMA(A1)', '+1', '-2', '@x', 'normal'])).toBe(
+      "'=SOMA(A1);'+1;'-2;'@x;normal",
+    );
+  });
+
+  it('formata a data sem vírgula', () => {
+    expect(formatarDataCSV('2026-11-30T17:05:00Z')).toBe('30/11/2026 14:05');
+  });
+
+  it('usa a data de São Paulo no nome do arquivo (23h de 30/11 em SP ainda é 30/11)', () => {
+    expect(hojeEmSaoPaulo(new Date('2026-12-01T02:00:00Z'))).toBe('2026-11-30');
   });
 });

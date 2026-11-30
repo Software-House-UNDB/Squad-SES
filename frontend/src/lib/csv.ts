@@ -3,9 +3,19 @@
 const SEPARADOR = ';';
 const BOM = '\uFEFF';
 
-/** Escapa um campo para CSV: aspas duplas viram duas aspas, e campos com ";", aspas ou quebra são envolvidos. */
-function escaparCampo(valor: string): string {
-  if (valor.includes('"') || valor.includes(SEPARADOR) || valor.includes('\n') || valor.includes('\r')) {
+/**
+ * Escapa um campo para CSV: aspas duplas viram duas aspas, e campos com ";", aspas ou quebra são envolvidos.
+ * Campos que começam com = + - @ (ou tab/CR) ganham um apóstrofo na frente, para o Excel não
+ * interpretá-los como fórmula (injeção de CSV).
+ */
+function escaparCampo(bruto: string): string {
+  const valor = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto;
+  if (
+    valor.includes('"') ||
+    valor.includes(SEPARADOR) ||
+    valor.includes('\n') ||
+    valor.includes('\r')
+  ) {
     return `"${valor.replace(/"/g, '""')}"`;
   }
   return valor;
@@ -43,12 +53,20 @@ export function baixarCSV(conteudo: string, nomeArquivo: string): void {
 export function formatarDataCSV(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return d.toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  // toLocaleString devolve "dd/mm/aaaa, HH:mm"; a vírgula sai para ficar "dd/mm/aaaa HH:mm".
+  return d
+    .toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .replace(',', '');
+}
+
+/** Data de hoje (AAAA-MM-DD) no fuso America/Sao_Paulo, para o nome do arquivo. */
+export function hojeEmSaoPaulo(agora: Date = new Date()): string {
+  return agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 }
