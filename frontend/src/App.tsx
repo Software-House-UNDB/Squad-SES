@@ -8,6 +8,8 @@ import AppShell from './components/layout/AppShell.tsx';
 import OficiosLista from './pages/Oficios/OficiosLista.tsx';
 import AnaliseProcesso from './pages/AnaliseProcesso/AnaliseProcesso.tsx';
 import CorrecaoProcesso from './pages/MeusProcessos/CorrecaoProcesso.tsx';
+import AssinarTermo from './pages/MinhasAssinaturas/AssinarTermo.tsx';
+import MinhasAssinaturas from './pages/MinhasAssinaturas/MinhasAssinaturas.tsx';
 import MeusProcessos from './pages/MeusProcessos/MeusProcessos.tsx';
 import NovoProcesso from './pages/NovoProcesso/NovoProcesso.tsx';
 import ListaProcessos from './pages/Processos/ListaProcessos.tsx';
@@ -50,6 +52,15 @@ export default function App() {
 
           <Route element={<ProtectedRoute perfis={ACCESS.analiseProcesso} />}>
             <Route path="/gerenciamento/processos/:id" element={<AnaliseProcesso />} />
+          </Route>
+
+          {/* O representante da UNDB assina o TCE logado, confirmando a senha (RF-04). */}
+          <Route element={<ProtectedRoute perfis={ACCESS.minhasAssinaturas} />}>
+            <Route path="/gerenciamento/minhas-assinaturas" element={<MinhasAssinaturas />} />
+            <Route
+              path="/gerenciamento/minhas-assinaturas/:processoId/:documentoId"
+              element={<AssinarTermo />}
+            />
           </Route>
 
           <Route element={<ProtectedRoute perfis={ACCESS.assinaturaTermos} />}>
