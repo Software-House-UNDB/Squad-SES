@@ -124,9 +124,7 @@ export default function Login() {
           {submitting ? 'Entrando...' : 'Entrar'}
         </button>
 
-        <p className="auth-form__switch">
-          Acesso restrito às contas da coordenação SES e da UNDB.
-        </p>
+        <p className="auth-form__switch">Acesso restrito às contas da coordenação SES e da UNDB.</p>
       </form>
     </AuthLayout>
   );
