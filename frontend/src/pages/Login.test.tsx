@@ -69,12 +69,12 @@ describe('fluxo de login (API real)', () => {
 
   it('depois do login volta para a página que o usuário tentou abrir', async () => {
     servidorAutenticaComo('COORDENACAO_SES');
-    renderApp('/administracao/usuarios');
+    renderApp('/gerenciamento/analise-oficios');
     expect(heading('Entrar')).toBeInTheDocument();
 
     await preencherEEnviar();
 
-    expect(await screen.findByRole('heading', { name: 'Usuários' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Análise de Ofícios' })).toBeInTheDocument();
   });
 
   it('mostra a mensagem do servidor e não cria sessão com credenciais inválidas', async () => {

@@ -16,14 +16,8 @@ describe('shell da área autenticada', () => {
     const links = within(menu())
       .getAllByRole('link')
       .map((a) => a.textContent);
-    expect(links).toEqual([
-      'Início',
-      'Processos',
-      'Análise de Ofícios',
-      'Assinatura de Termos',
-      'Usuários',
-      'Configurações',
-    ]);
+    expect(links).toEqual(['Início', 'Processos', 'Análise de Ofícios']);
+    expect(screen.queryByText('Administração')).not.toBeInTheDocument();
     expect(screen.getByText('f@x.com', { selector: '.topbar__email' })).toBeInTheDocument();
     expect(screen.getByText(/Coordenação SES/, { selector: '.topbar__role' })).toBeInTheDocument();
   });

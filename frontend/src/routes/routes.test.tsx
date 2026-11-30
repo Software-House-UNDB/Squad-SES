@@ -40,32 +40,20 @@ describe('rotas protegidas por perfil', () => {
     expect(heading('Análise de Ofícios')).toBeInTheDocument();
   });
 
-  it.each(['/gerenciamento/assinatura-termos', '/administracao/usuarios'])(
-    'coordenação acessa %s',
-    (path) => {
-      loginAs('COORDENACAO_SES');
-      renderApp(path);
-      expect(screen.queryByRole('heading', { name: 'Acesso negado' })).not.toBeInTheDocument();
-    },
-  );
-
   it('coordenação abre a análise de um processo', async () => {
     loginAs('COORDENACAO_SES');
     renderApp('/gerenciamento/processos/demo');
     expect(await screen.findByRole('heading', { name: 'Processo DEMO' })).toBeInTheDocument();
   });
 
-  it.each([
-    '/gerenciamento/processos/demo',
-    '/gerenciamento/analise-oficios',
-    '/gerenciamento/assinatura-termos',
-    '/administracao/usuarios',
-    '/administracao/configuracoes',
-  ])('representante da IES não acessa %s', (path) => {
-    loginAs('REPRESENTANTE_UNDB');
-    renderApp(path);
-    expect(heading('Acesso negado')).toBeInTheDocument();
-  });
+  it.each(['/gerenciamento/processos/demo', '/gerenciamento/analise-oficios'])(
+    'representante da IES não acessa %s',
+    (path) => {
+      loginAs('REPRESENTANTE_UNDB');
+      renderApp(path);
+      expect(heading('Acesso negado')).toBeInTheDocument();
+    },
+  );
 
   it('representante da IES abre a lista e a correção de um processo', async () => {
     loginAs('REPRESENTANTE_UNDB');
@@ -111,6 +99,31 @@ describe('rotas protegidas por perfil', () => {
 
   it('rota desconhecida leva o visitante para o login', () => {
     renderApp('/qualquer-coisa');
+    expect(heading('Entrar')).toBeInTheDocument();
+  });
+});
+
+describe('telas ainda não implementadas (links antigos)', () => {
+  const antigas = [
+    '/gerenciamento/assinatura-termos',
+    '/administracao/usuarios',
+    '/administracao/configuracoes',
+  ];
+  const casos = (['COORDENACAO_SES', 'REPRESENTANTE_UNDB'] as const).flatMap((perfil) =>
+    antigas.map((path) => [perfil, path] as const),
+  );
+
+  beforeEach(() => clearSession());
+
+  it.each(casos)('%s em %s vai para o dashboard', (perfil, path) => {
+    loginAs(perfil);
+    renderApp(path);
+    expect(heading('Bem-vindo(a) ao SAGES!')).toBeInTheDocument();
+    expect(screen.queryByText('Em construção')).not.toBeInTheDocument();
+  });
+
+  it.each(antigas)('visitante em %s vai para o login', (path) => {
+    renderApp(path);
     expect(heading('Entrar')).toBeInTheDocument();
   });
 });

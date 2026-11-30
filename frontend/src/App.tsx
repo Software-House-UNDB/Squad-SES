@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { Pen, User, Settings } from 'lucide-react';
 import Login from './pages/Login.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
@@ -13,7 +12,6 @@ import MinhasAssinaturas from './pages/MinhasAssinaturas/MinhasAssinaturas.tsx';
 import MeusProcessos from './pages/MeusProcessos/MeusProcessos.tsx';
 import NovoProcesso from './pages/NovoProcesso/NovoProcesso.tsx';
 import ListaProcessos from './pages/Processos/ListaProcessos.tsx';
-import Placeholder from './pages/Placeholder.tsx';
 import ValidarDocumento from './pages/Validar/ValidarDocumento.tsx';
 import ProtectedRoute from './routes/ProtectedRoute.tsx';
 import RootRedirect from './routes/RootRedirect.tsx';
@@ -67,41 +65,14 @@ export default function App() {
             />
           </Route>
 
-          <Route element={<ProtectedRoute perfis={ACCESS.assinaturaTermos} />}>
-            <Route
-              path="/gerenciamento/assinatura-termos"
-              element={
-                <Placeholder
-                  icon={Pen}
-                  title="Assinatura de Termos"
-                  breadcrumb={['Gerenciamento', 'Assinatura de Termos']}
-                />
-              }
-            />
-          </Route>
-
-          <Route element={<ProtectedRoute perfis={ACCESS.administracao} />}>
-            <Route
-              path="/administracao/usuarios"
-              element={
-                <Placeholder
-                  icon={User}
-                  title="Usuários"
-                  breadcrumb={['Administração', 'Usuários']}
-                />
-              }
-            />
-            <Route
-              path="/administracao/configuracoes"
-              element={
-                <Placeholder
-                  icon={Settings}
-                  title="Configurações"
-                  breadcrumb={['Administração', 'Configurações']}
-                />
-              }
-            />
-          </Route>
+          {/* Telas ainda não implementadas, fora do MVP: link antigo volta ao início. */}
+          {[
+            '/gerenciamento/assinatura-termos',
+            '/administracao/usuarios',
+            '/administracao/configuracoes',
+          ].map((path) => (
+            <Route key={path} path={path} element={<Navigate to="/dashboard" replace />} />
+          ))}
         </Route>
       </Route>
 

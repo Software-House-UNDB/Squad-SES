@@ -14,10 +14,8 @@ export const ACCESS = {
   analiseOficios: ['COORDENACAO_SES'],
   // Abertura do processo e análise documento a documento (RF-07, RF-08, RF-12).
   analiseProcesso: ['COORDENACAO_SES'],
-  assinaturaTermos: ['COORDENACAO_SES'],
   // RF-04: o representante da UNDB assina o TCE logado no sistema.
   minhasAssinaturas: ['REPRESENTANTE_UNDB'],
-  administracao: ['COORDENACAO_SES'],
 } satisfies Record<string, Perfil[]>;
 
 // Primeira tela de cada perfil após o login.

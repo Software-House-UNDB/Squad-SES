@@ -7,7 +7,7 @@ describe('permissions', () => {
     expect(homeFor('REPRESENTANTE_UNDB')).toBe('/dashboard');
   });
 
-  it('só a coordenação acessa processos, análise, assinatura e administração', () => {
+  it('só a coordenação acessa a lista de processos e as análises', () => {
     const { novoProcesso, meusProcessos, minhasAssinaturas, ...restritas } = ACCESS;
     for (const perfis of Object.values(restritas)) {
       expect(perfis).toEqual(['COORDENACAO_SES']);
