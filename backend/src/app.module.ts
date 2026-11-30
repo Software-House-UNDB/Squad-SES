@@ -12,6 +12,7 @@ import { ComentariosModule } from './modules/comentarios/comentarios.module.js';
 import { DossieModule } from './modules/dossie/dossie.module.js';
 import { TceModule } from './modules/tce/tce.module.js';
 import { LembretesModule } from './modules/lembretes/lembretes.module.js';
+import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { HealthController } from './health/health.controller.js';
     DossieModule,
     TceModule,
     LembretesModule,
+    UsuariosModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
