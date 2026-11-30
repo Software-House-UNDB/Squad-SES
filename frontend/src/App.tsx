@@ -3,6 +3,7 @@ import { Pen, User, Settings } from 'lucide-react';
 import Login from './pages/Login.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
+import AssinaturaSignatario from './pages/Assinatura/AssinaturaSignatario.tsx';
 import AppShell from './components/layout/AppShell.tsx';
 import OficiosLista from './pages/Oficios/OficiosLista.tsx';
 import AnaliseProcesso from './pages/AnaliseProcesso/AnaliseProcesso.tsx';
@@ -22,6 +23,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/cadastro/*" element={<Navigate to="/login" replace />} />
       <Route path="/acesso-negado" element={<AcessoNegado />} />
+      {/* Pública: supervisor, diretor da ESP-MA e estagiário assinam pelo link do e-mail, sem login (RF-04). */}
+      <Route path="/assinar/:token" element={<AssinaturaSignatario />} />
 
       {/* Qualquer usuário autenticado */}
       <Route element={<ProtectedRoute />}>
