@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock, FileSignature, Send, Wand2 } from 'lucide-react';
+import { CheckCircle2, Clock, Download, FileSignature, Send, Wand2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge.tsx';
 import {
   gerarTces,
@@ -15,6 +15,7 @@ import {
   reenviarLinks,
   type SignatarioDoDocumento,
 } from '../../services/assinaturasProcessoService.ts';
+import { baixarDossie } from '../../services/dossieService.ts';
 import { formatarData, tcesCompletos, type ProcessoAnalise } from './analise.ts';
 
 interface Props {
@@ -200,6 +201,24 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
             );
           })}
         </>
+      )}
+
+      {podeAgir && status === 'concluido' && (
+        <div className="ap-acoes">
+          <button
+            type="button"
+            className="ap-btn ap-btn--primary"
+            disabled={ocupado}
+            onClick={() =>
+              void executar(async () => {
+                await baixarDossie(processo.id);
+                setAviso('Dossiê baixado com sucesso.');
+              }, 'Não foi possível baixar o dossiê. Tente de novo.')
+            }
+          >
+            <Download size={16} aria-hidden="true" /> Baixar dossiê
+          </button>
+        </div>
       )}
 
       {aviso && (
