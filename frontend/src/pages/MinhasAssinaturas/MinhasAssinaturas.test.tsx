@@ -181,7 +181,8 @@ describe('Minhas assinaturas (representante da UNDB)', () => {
     renderApp('/gerenciamento/minhas-assinaturas');
 
     expect(await screen.findByText('1 termo aguarda a sua assinatura.')).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: 'a1b2c3d4' })).toBeInTheDocument();
+    // O número do processo é o mesmo das outras telas: em maiúsculas.
+    expect(screen.getByRole('rowheader', { name: 'A1B2C3D4' })).toBeInTheDocument();
     expect(screen.getByText('1 de 3')).toBeInTheDocument();
 
     const senha = await abrirConfirmacao();
