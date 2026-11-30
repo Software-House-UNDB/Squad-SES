@@ -45,7 +45,7 @@ describe('fluxo de login (API real)', () => {
     expect(screen.getByText('Digite um e-mail válido.')).toBeInTheDocument();
   });
 
-  it('coordenação cai na análise de ofícios e a sessão fica guardada', async () => {
+  it('coordenação cai no painel de processos e a sessão fica guardada', async () => {
     servidorAutenticaComo('COORDENACAO_SES');
     renderApp('/login');
 
@@ -69,12 +69,14 @@ describe('fluxo de login (API real)', () => {
 
   it('depois do login volta para a página que o usuário tentou abrir', async () => {
     servidorAutenticaComo('COORDENACAO_SES');
-    renderApp('/gerenciamento/analise-oficios');
+    renderApp('/dashboard');
     expect(heading('Entrar')).toBeInTheDocument();
 
     await preencherEEnviar();
 
-    expect(await screen.findByRole('heading', { name: 'Análise de Ofícios' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Bem-vindo(a) ao SAGES!' }),
+    ).toBeInTheDocument();
   });
 
   it('mostra a mensagem do servidor e não cria sessão com credenciais inválidas', async () => {
@@ -144,7 +146,7 @@ describe('fluxo de login (demonstração, VITE_AUTH_MOCK=true)', () => {
     expect(screen.getByText(DEMO_USER_IES.senha)).toBeInTheDocument();
   });
 
-  it('entra como representante da IES e cai no início, sem acesso à análise de ofícios', async () => {
+  it('entra como representante da IES e cai no início, sem acesso ao painel da coordenação', async () => {
     const servidor = vi.fn(() => ({ status: 500 }));
     fakeServer(servidor);
     renderApp('/login');
@@ -158,7 +160,7 @@ describe('fluxo de login (demonstração, VITE_AUTH_MOCK=true)', () => {
       { timeout: 4000 },
     );
     expect(atalhos.length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Análise de Ofícios' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Processos' })).not.toBeInTheDocument();
     expect(servidor).not.toHaveBeenCalled();
   });
 

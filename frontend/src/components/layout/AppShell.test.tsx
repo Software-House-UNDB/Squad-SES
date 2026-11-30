@@ -16,7 +16,7 @@ describe('shell da área autenticada', () => {
     const links = within(menu())
       .getAllByRole('link')
       .map((a) => a.textContent);
-    expect(links).toEqual(['Início', 'Processos', 'Análise de Ofícios']);
+    expect(links).toEqual(['Início', 'Processos']);
     expect(screen.queryByText('Administração')).not.toBeInTheDocument();
     expect(screen.getByText('f@x.com', { selector: '.topbar__email' })).toBeInTheDocument();
     expect(screen.getByText(/Coordenação SES/, { selector: '.topbar__role' })).toBeInTheDocument();
@@ -36,9 +36,9 @@ describe('shell da área autenticada', () => {
 
   it('marca a página atual no menu', () => {
     loginAs('COORDENACAO_SES');
-    renderApp('/gerenciamento/analise-oficios');
+    renderApp('/dashboard');
 
-    expect(within(menu()).getByRole('link', { name: 'Análise de Ofícios' })).toHaveAttribute(
+    expect(within(menu()).getByRole('link', { name: 'Início' })).toHaveAttribute(
       'aria-current',
       'page',
     );

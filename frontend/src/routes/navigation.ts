@@ -1,4 +1,4 @@
-import { FilePlus2, FileText, FolderOpen, House, PenLine, type LucideIcon } from 'lucide-react';
+import { FilePlus2, FolderOpen, House, PenLine, type LucideIcon } from 'lucide-react';
 import type { Perfil } from '../types/auth.ts';
 import { ACCESS } from './permissions.ts';
 
@@ -43,12 +43,6 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Meus processos',
         icon: FolderOpen,
         perfis: ACCESS.meusProcessos,
-      },
-      {
-        to: '/gerenciamento/analise-oficios',
-        label: 'Análise de Ofícios',
-        icon: FileText,
-        perfis: ACCESS.analiseOficios,
       },
       {
         to: '/gerenciamento/minhas-assinaturas',

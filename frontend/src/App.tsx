@@ -4,7 +4,6 @@ import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
 import AssinaturaSignatario from './pages/Assinatura/AssinaturaSignatario.tsx';
 import AppShell from './components/layout/AppShell.tsx';
-import OficiosLista from './pages/Oficios/OficiosLista.tsx';
 import AnaliseProcesso from './pages/AnaliseProcesso/AnaliseProcesso.tsx';
 import CorrecaoProcesso from './pages/MeusProcessos/CorrecaoProcesso.tsx';
 import AssinarTermo from './pages/MinhasAssinaturas/AssinarTermo.tsx';
@@ -48,10 +47,6 @@ export default function App() {
             <Route path="/gerenciamento/meus-processos/:id" element={<CorrecaoProcesso />} />
           </Route>
 
-          <Route element={<ProtectedRoute perfis={ACCESS.analiseOficios} />}>
-            <Route path="/gerenciamento/analise-oficios" element={<OficiosLista />} />
-          </Route>
-
           <Route element={<ProtectedRoute perfis={ACCESS.analiseProcesso} />}>
             <Route path="/gerenciamento/processos/:id" element={<AnaliseProcesso />} />
           </Route>
@@ -65,8 +60,10 @@ export default function App() {
             />
           </Route>
 
-          {/* Telas ainda não implementadas, fora do MVP: link antigo volta ao início. */}
+          {/* Fora do MVP: telas ainda não implementadas e a demonstração antiga de Ofícios
+              (dados fictícios). Link antigo volta ao início. */}
           {[
+            '/gerenciamento/analise-oficios',
             '/gerenciamento/assinatura-termos',
             '/administracao/usuarios',
             '/administracao/configuracoes',

@@ -11,7 +11,6 @@ export const ACCESS = {
   listaProcessos: ['COORDENACAO_SES'],
   // Lista dos processos da UNDB e correção das pendências apontadas pela SES (RF-07, RF-12).
   meusProcessos: ['REPRESENTANTE_UNDB'],
-  analiseOficios: ['COORDENACAO_SES'],
   // Abertura do processo e análise documento a documento (RF-07, RF-08, RF-12).
   analiseProcesso: ['COORDENACAO_SES'],
   // RF-04: o representante da UNDB assina o TCE logado no sistema.

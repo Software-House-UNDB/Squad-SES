@@ -5,12 +5,8 @@ const links = (perfil: Parameters<typeof navFor>[0]) =>
   navFor(perfil).flatMap((s) => s.items.map((i) => i.to));
 
 describe('menu por perfil', () => {
-  it('coordenação vê início, processos e análise de ofícios, sem a seção Administração', () => {
-    expect(links('COORDENACAO_SES')).toEqual([
-      '/dashboard',
-      '/gerenciamento/processos',
-      '/gerenciamento/analise-oficios',
-    ]);
+  it('coordenação vê início e processos, sem Ofícios nem a seção Administração', () => {
+    expect(links('COORDENACAO_SES')).toEqual(['/dashboard', '/gerenciamento/processos']);
     expect(navFor('COORDENACAO_SES').map((s) => s.label)).toEqual([undefined, 'Gerenciamento']);
   });
 

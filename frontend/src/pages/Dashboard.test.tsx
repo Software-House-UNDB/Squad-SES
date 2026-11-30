@@ -14,7 +14,7 @@ describe('atalhos do dashboard', () => {
   it('coordenação vê só os atalhos das telas implementadas', () => {
     loginAs('COORDENACAO_SES');
     renderApp('/dashboard');
-    expect(atalhos()).toEqual(['Processos', 'Análise de Ofícios']);
+    expect(atalhos()).toEqual(['Processos']);
   });
 
   it('representante da IES vê os atalhos do seu menu', () => {

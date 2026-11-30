@@ -15,7 +15,7 @@ describe('rotas protegidas por perfil', () => {
   });
 
   it('redireciona visitante para o login', () => {
-    renderApp('/gerenciamento/analise-oficios');
+    renderApp('/gerenciamento/processos');
     expect(heading('Entrar')).toBeInTheDocument();
   });
 
@@ -34,10 +34,10 @@ describe('rotas protegidas por perfil', () => {
     expect(heading('Entrar')).toBeInTheDocument();
   });
 
-  it('coordenação acessa a análise de ofícios', () => {
+  it('a demonstração antiga de Ofícios saiu do MVP: o link volta ao início', () => {
     loginAs('COORDENACAO_SES');
     renderApp('/gerenciamento/analise-oficios');
-    expect(heading('Análise de Ofícios')).toBeInTheDocument();
+    expect(heading('Bem-vindo(a) ao SAGES!')).toBeInTheDocument();
   });
 
   it('coordenação abre a análise de um processo', async () => {
@@ -46,7 +46,7 @@ describe('rotas protegidas por perfil', () => {
     expect(await screen.findByRole('heading', { name: 'Processo DEMO' })).toBeInTheDocument();
   });
 
-  it.each(['/gerenciamento/processos/demo', '/gerenciamento/analise-oficios'])(
+  it.each(['/gerenciamento/processos/demo', '/gerenciamento/processos'])(
     'representante da IES não acessa %s',
     (path) => {
       loginAs('REPRESENTANTE_UNDB');
