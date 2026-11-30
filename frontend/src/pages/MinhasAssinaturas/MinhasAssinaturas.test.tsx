@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, getAccessToken } from '../../auth/session.ts';
@@ -197,6 +197,34 @@ describe('Minhas assinaturas (representante da UNDB)', () => {
       senha: 'Segredo#1',
       aceite: true,
     });
+  });
+
+  it('mantém o comprovante quando a releitura já traz o termo como assinado', async () => {
+    const assinado = structuredClone(SITUACAO);
+    assinado.documentos[0].signatarios[0].assinatura = ASSINATURA_SUPERVISOR;
+    let assinou = false;
+    let releituras = 0;
+    servidor({
+      ...ROTAS,
+      [`GET /assinaturas/processos/${PROCESSO}`]: () => {
+        if (assinou) releituras++;
+        return { status: 200, data: assinou ? assinado : SITUACAO };
+      },
+      [ROTA_ASSINAR]: () => {
+        assinou = true;
+        return { status: 201, data: ASSINATURA };
+      },
+    });
+    renderApp('/gerenciamento/minhas-assinaturas');
+
+    confirmarCom(await abrirConfirmacao(), 'Segredo#1');
+
+    expect(await screen.findByRole('heading', { name: 'Termo assinado!' })).toBeInTheDocument();
+    await waitFor(() => expect(releituras).toBeGreaterThan(0));
+    // Dá tempo de a tela redesenhar com a resposta nova.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole('heading', { name: 'Termo assinado!' })).toBeInTheDocument();
+    expect(screen.queryByText('Você já assinou este termo')).not.toBeInTheDocument();
   });
 
   it('senha errada mostra o aviso, mantém a sessão e deixa tentar de novo', async () => {
