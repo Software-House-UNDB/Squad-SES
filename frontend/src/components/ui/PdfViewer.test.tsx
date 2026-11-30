@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import PdfViewer from './PdfViewer.tsx';
@@ -209,5 +210,14 @@ describe('PdfViewer', () => {
       rolar(areaRolavel(), 700);
       expect(screen.getByText('Página 3 de 3')).toBeInTheDocument();
     });
+  });
+});
+
+describe('pdfViewer.css', () => {
+  it('centraliza as páginas sem cortar o lado esquerdo quando o zoom passa da largura', () => {
+    // jsdom não faz layout: o que garante a rolagem é centralizar por margem, não por align-items.
+    const css = readFileSync('src/components/ui/pdfViewer.css', 'utf8');
+    expect(css).toMatch(/\.pdf-viewer__paginas\s*\{[^}]*align-items:\s*flex-start;/);
+    expect(css).toMatch(/\.pdf-viewer__pagina\s*\{[^}]*margin-inline:\s*auto;/);
   });
 });
