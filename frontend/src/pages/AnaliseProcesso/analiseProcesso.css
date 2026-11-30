@@ -582,3 +582,16 @@
   align-items: center;
   gap: 10px;
 }
+
+/* TCEs e assinaturas (L83, L57) */
+.ap-assinaturas { display: flex; flex-direction: column; gap: 12px; }
+.ap-assinaturas .ap-subtitulo { display: flex; align-items: center; gap: 8px; }
+.ap-tces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-tces__item, .ap-assinaturas__signatario {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+}
+.ap-assinaturas__doc { display: flex; flex-direction: column; gap: 6px; }
+.ap-assinaturas__doc-titulo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
+.ap-assinaturas__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-assinaturas__codigo { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: var(--color-bg); }

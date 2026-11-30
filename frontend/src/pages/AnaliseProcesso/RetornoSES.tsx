@@ -64,7 +64,10 @@ export default function RetornoSES({ processoId, status, criadoPorId }: Props) {
   if (!visivel || !usuario) return null;
   const perfil = usuario.perfil;
   const processo = { criadoPorId };
-  const retornos = (consulta.data ?? []).filter((d) => ladoDoDocumento(d, processo) === 'SES');
+  // Os TCEs também são enviados pela SES, mas aparecem no quadro "TCEs e assinaturas".
+  const retornos = (consulta.data ?? []).filter(
+    (d) => ladoDoDocumento(d, processo) === 'SES' && d.tipo !== 'termo_compromisso',
+  );
   const estado = uploads.estados[CHAVE_ENVIO];
   const enviando = estado?.fase === 'enviando';
 

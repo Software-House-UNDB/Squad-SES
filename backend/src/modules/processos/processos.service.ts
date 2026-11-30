@@ -77,7 +77,11 @@ export class ProcessosService {
     const [itens, total] = await this.prisma.$transaction([
       this.prisma.processo.findMany({
         where,
-        include: { _count: { select: { estagiarios: true } } },
+        // O nome de quem criou aparece no painel da coordenação (coluna Autor); nada além do nome.
+        include: {
+          _count: { select: { estagiarios: true } },
+          criadoPor: { select: { nome: true } },
+        },
         orderBy: { criadoEm: 'desc' },
         skip: (filtro.pagina - 1) * filtro.limite,
         take: filtro.limite,
@@ -152,7 +156,7 @@ export class ProcessosService {
   // Com pacote incompleto o processo não avança (RF-08): 400 com tudo o que falta
   // (mesmo formato de assinatura_incompleta e tce_incompleto).
   enviar(id: string, usuario: UsuarioAutenticado) {
-    return this.transicionar(id, 'enviar', usuario, {}, (tx, processo) =>
+    return this.transicionar(id, 'enviar', usuario, { enviadoEm: new Date() }, (tx, processo) =>
       this.garantirPacoteCompleto(tx, processo),
     );
   }
@@ -181,7 +185,7 @@ export class ProcessosService {
     id: string,
     acao: AcaoProcesso,
     usuario: UsuarioAutenticado,
-    extras: { observacaoAnalise?: string } = {},
+    extras: { observacaoAnalise?: string; enviadoEm?: Date } = {},
     // Checagem extra antes de mudar o status, na mesma transação (ex.: barramento).
     verificar?: (tx: Prisma.TransactionClient, processo: Processo) => Promise<void>,
   ) {

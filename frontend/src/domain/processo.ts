@@ -36,5 +36,11 @@ export const STATUS_PROCESSO_VARIANT: Record<StatusProcesso, BadgeVariant> = {
   concluido: 'closed',
 };
 
-export const ehStatusProcesso = (valor: unknown): valor is StatusProcesso =>
+/**
+ * Número curto do processo para a tela. O backend não tem numeração própria: usa os 8 primeiros
+ * caracteres do id (UUID), o que basta para identificar o lote na conversa entre SES e UNDB.
+ */
+export const numeroDoProcesso = (id: string) => id.slice(0, 8).toUpperCase();
+
+export const ehStatusProcesso =(valor: unknown): valor is StatusProcesso =>
   typeof valor === 'string' && (STATUS_PROCESSO as readonly string[]).includes(valor);

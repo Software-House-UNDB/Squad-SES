@@ -5,8 +5,11 @@ import { FileSearch, LoaderCircle } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader.tsx';
 import Modal from '../../components/ui/Modal.tsx';
 import Toast, { type ToastVariant } from '../../components/ui/Toast.tsx';
+import { useAuth } from '../../auth/useAuth.ts';
+import AssinaturasProcesso from './AssinaturasProcesso.tsx';
 import {
   buscarProcessoParaAnalise,
+  comentarDocumento,
   concluirAnalise,
   decidirDocumento,
   iniciarAnalise,
@@ -25,7 +28,10 @@ import ResumoAnalise from './ResumoAnalise.tsx';
 import RetornoSES from './RetornoSES.tsx';
 import './analiseProcesso.css';
 
-const MSG_ERRO_CARGA = 'Não foi possível carregar o processo. Confira a conexão e tente de novo.';
+// Mesma regra do backend (regras-comentario.ts): a coordenação comenta até a aprovação.
+const STATUS_COM_OBSERVACAO: readonly StatusProcesso[] = ['enviado', 'em_analise', 'pendencia'];
+
+const MSG_ERRO_CARGA ='Não foi possível carregar o processo. Confira a conexão e tente de novo.';
 const MSG_ERRO_ACAO = 'Não foi possível concluir a análise. Nada foi alterado; tente de novo.';
 const MSG_STATUS_MUDOU =
   'O status deste processo mudou. Recarregue a página para ver a situação atual.';
@@ -44,7 +50,7 @@ function avisoDoDetalhe(status: StatusProcesso): string | null {
     case 'pendencia':
       return 'Processo devolvido: aguardando a correção da UNDB.';
     case 'aprovado':
-      return 'Processo aprovado: o sistema gera os TCEs e, em seguida, libera as assinaturas.';
+      return 'Processo aprovado: gere os TCEs e inicie as assinaturas no quadro abaixo.';
     default:
       return 'Análise concluída. Este processo não pode mais ser alterado aqui.';
   }
@@ -67,6 +73,7 @@ export default function AnaliseProcesso() {
 
 function AnaliseDoProcesso({ id }: { id: string }) {
   const queryClient = useQueryClient();
+  const { usuario } = useAuth();
   const chave = ['analise-processo', id];
 
   const consulta = useQuery({
@@ -170,7 +177,7 @@ function AnaliseDoProcesso({ id }: { id: string }) {
         ? {
             variant: 'approved',
             title: 'Processo aprovado',
-            message: 'Os TCEs serão gerados e os signatários receberão o link de assinatura.',
+            message: 'Agora gere os TCEs e inicie as assinaturas no quadro "TCEs e assinaturas".',
           }
         : {
             variant: 'rejected',
@@ -212,9 +219,20 @@ function AnaliseDoProcesso({ id }: { id: string }) {
               ocupado={ocupado}
               onAprovar={() => aprovarDocumento(selecionado)}
               onPendencia={(texto) => apontarPendencia(selecionado, texto)}
+              onObservacao={
+                STATUS_COM_OBSERVACAO.includes(processo.status)
+                  ? async (texto) => (await executar(() => comentarDocumento(id, selecionado.id, 'observacao', texto))) !== null
+                  : undefined
+              }
             />
           )}
         </div>
+
+        <AssinaturasProcesso
+          processo={processo}
+          podeAgir={usuario?.perfil === 'COORDENACAO_SES'}
+          onAtualizado={(atualizado) => queryClient.setQueryData(chave, atualizado)}
+        />
 
         <RetornoSES processoId={id} status={processo.status} criadoPorId={processo.criadoPorId} />
       </div>

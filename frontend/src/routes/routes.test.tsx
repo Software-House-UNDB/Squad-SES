@@ -2,12 +2,17 @@ import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearSession } from '../auth/session.ts';
 import { loginAs, renderApp } from '../test-utils.tsx';
+import { reiniciarServidorFalso, usarServidorFalso } from '../test/servidorFalsoAnalise.ts';
 
 const heading = (name: string) => screen.getByRole('heading', { name });
 
 // Caixa preta: abre uma URL com um perfil e verifica só o que o usuário enxerga.
 describe('rotas protegidas por perfil', () => {
-  beforeEach(() => clearSession());
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+  });
 
   it('redireciona visitante para o login', () => {
     renderApp('/gerenciamento/analise-oficios');
@@ -42,7 +47,7 @@ describe('rotas protegidas por perfil', () => {
   it('coordenação abre a análise de um processo', async () => {
     loginAs('COORDENACAO_SES');
     renderApp('/gerenciamento/processos/demo');
-    expect(await screen.findByRole('heading', { name: 'Processo 2026/014' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Processo DEMO' })).toBeInTheDocument();
   });
 
   it.each([
@@ -64,7 +69,7 @@ describe('rotas protegidas por perfil', () => {
     lista.unmount();
 
     renderApp('/gerenciamento/meus-processos/devolvido');
-    expect(await screen.findByRole('heading', { name: 'Processo 2026/011' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Processo DEVOLVID' })).toBeInTheDocument();
   });
 
   it.each(['/gerenciamento/meus-processos', '/gerenciamento/meus-processos/devolvido'])(
@@ -106,7 +111,11 @@ describe('rotas protegidas por perfil', () => {
 });
 
 describe('novo processo', () => {
-  beforeEach(() => clearSession());
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+  });
 
   it('representante da IES abre a tela', () => {
     loginAs('REPRESENTANTE_UNDB');
@@ -122,15 +131,20 @@ describe('novo processo', () => {
 });
 
 describe('lista de processos', () => {
-  beforeEach(() => clearSession());
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+  });
 
-  it('coordenação abre a lista com os processos e os badges de status', () => {
+  it('coordenação abre a lista com os processos e os badges de status', async () => {
     loginAs('COORDENACAO_SES');
     renderApp('/gerenciamento/processos');
 
     expect(heading('Processos')).toBeInTheDocument();
+    await screen.findByRole('table');
     expect(screen.getAllByRole('row')).toHaveLength(5); // cabeçalho + 4 processos
-    for (const status of ['Enviado', 'Em análise', 'Pendência', 'Concluído']) {
+    for (const status of ['Enviado', 'Em análise', 'Pendência', 'Aguardando assinaturas']) {
       expect(screen.getByText(status, { selector: '.badge' })).toBeInTheDocument();
     }
   });

@@ -6,6 +6,7 @@ import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
 import * as servico from '../../services/analiseService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
+import { reiniciarServidorFalso, usarServidorFalso } from '../../test/servidorFalsoAnalise.ts';
 import MeusProcessos from './MeusProcessos.tsx';
 
 vi.mock('../../services/analiseService.ts', async (original) => {
@@ -29,7 +30,8 @@ describe('MeusProcessos', () => {
   beforeEach(() => {
     clearSession();
     queryClient.clear();
-    servico.reiniciarBaseDeExemplo();
+    reiniciarServidorFalso();
+    usarServidorFalso();
     vi.mocked(servico.listarMeusProcessos).mockClear();
   });
 
@@ -38,7 +40,7 @@ describe('MeusProcessos', () => {
     const tabela = await screen.findByRole('table', { name: 'Meus processos' });
     const linhas = within(tabela).getAllByRole('row').slice(1);
     expect(linhas).toHaveLength(4);
-    expect(within(linhas[0]).getByRole('rowheader')).toHaveTextContent('2026/011');
+    expect(within(linhas[0]).getByRole('rowheader')).toHaveTextContent('DEVOLVID');
     expect(within(linhas[0]).getByText('Pendência')).toBeInTheDocument();
     expect(within(linhas[0]).getByText('7 de 7 analisados')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('1 processo foi devolvido pela SES');
@@ -48,26 +50,26 @@ describe('MeusProcessos', () => {
     abrir();
     await screen.findByRole('table');
     expect(screen.getAllByRole('link', { name: /^Corrigir processo/ })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Corrigir processo 2026/011' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Corrigir processo DEVOLVID' })).toHaveAttribute(
       'href',
       '/gerenciamento/meus-processos/devolvido',
     );
-    expect(screen.getByRole('link', { name: 'Ver processo 2026/014' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver processo 2026/009' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver processo DEMO' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver processo APROVADO' })).toBeInTheDocument();
   });
 
   it('mostra as pendências só do processo devolvido; em análise a decisão ainda é provisória', async () => {
     abrir();
     const linhaDe = async (numero: string) =>
       (await screen.findByRole('rowheader', { name: numero })).closest('tr')!;
-    expect(within(await linhaDe('2026/011')).getByText('2')).toBeInTheDocument();
-    // 2026/012 está em análise com uma pendência provisória: não conta para o representante.
-    expect(within(await linhaDe('2026/012')).getByText('—')).toBeInTheDocument();
+    expect(within(await linhaDe('DEVOLVID')).getByText('2')).toBeInTheDocument();
+    // EM-ANALI está em análise com uma pendência provisória: não conta para o representante.
+    expect(within(await linhaDe('EM-ANALI')).getByText('—')).toBeInTheDocument();
   });
 
   it('o link leva à tela de correção', async () => {
     abrir();
-    await userEvent.click(await screen.findByRole('link', { name: 'Corrigir processo 2026/011' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Corrigir processo DEVOLVID' }));
     expect(screen.getByText('Tela de correção')).toBeInTheDocument();
   });
 

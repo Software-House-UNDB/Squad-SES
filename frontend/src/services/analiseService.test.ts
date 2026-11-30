@@ -1,142 +1,193 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { clearSession } from '../auth/session.ts';
+import { loginAs } from '../test-utils.tsx';
+import { reiniciarServidorFalso, usarServidorFalso } from '../test/servidorFalsoAnalise.ts';
 import {
   buscarProcessoParaAnalise,
   concluirAnalise,
   decidirDocumento,
   iniciarAnalise,
   listarMeusProcessos,
+  listarProcessos,
+  montarProcesso,
+  motivoDaDevolucao,
   ProcessoNaoEncontradoError,
   reenviarProcesso,
-  reiniciarBaseDeExemplo,
   substituirDocumento,
   TransicaoInvalidaError,
+  ArquivoRepetidoError,
 } from './analiseService.ts';
-import { ArquivoRepetidoError } from './processoService.ts';
 
-describe('analiseService (simulado)', () => {
-  beforeEach(() => reiniciarBaseDeExemplo());
+const DONO = 'rep-1';
+const SES = 'coord-1';
+const processoBase = {
+  id: 'p1',
+  criadoPorId: DONO,
+  criadoEm: '2026-10-01T10:00:00.000Z',
+  estagiarios: [{ id: 'e1', nome: 'Ana' }],
+};
+const documento = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  tipo: 'apolice',
+  estagiarioId: null,
+  nomeArquivo: `${id}.pdf`,
+  tamanhoBytes: 10,
+  hashSha256: id.padEnd(64, '0'),
+  enviadoPorId: DONO,
+  criadoEm: '2026-10-01T10:00:00.000Z',
+  ...extra,
+});
+const pendencia = (documentoId: string | null, criadoEm: string) => ({
+  id: `c-${documentoId}-${criadoEm}`,
+  tipo: 'pendencia' as const,
+  texto: 'Corrigir',
+  documentoId,
+  criadoEm,
+  autor: { id: SES, nome: 'Coordenação', perfil: 'COORDENACAO_SES' },
+});
+const pdf = (conteudo: string, nome = 'novo.pdf') => new File([conteudo], nome, { type: 'application/pdf' });
 
-  it('processo inexistente', async () => {
+describe('montarProcesso: decisão por documento derivada dos comentários (unitário)', () => {
+  it('pendência só vale na rodada atual (depois do último envio)', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'em_analise', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [documento('a'), documento('b')],
+      [pendencia('a', '2026-11-11T10:00:00.000Z'), pendencia('b', '2026-11-05T10:00:00.000Z')],
+    );
+    expect(p.documentos.find((d) => d.id === 'a')?.decisao).toBe('pendencia');
+    // A pendência de "b" é da rodada anterior e "b" já existia: passou intacto pela devolução.
+    expect(p.documentos.find((d) => d.id === 'b')?.decisao).toBe('aprovado');
+  });
+
+  it('documento novo de uma rodada de reenvio volta a "não analisado"', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'enviado', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [documento('novo', { criadoEm: '2026-11-08T10:00:00.000Z' })],
+      [pendencia(null, '2026-11-05T10:00:00.000Z')],
+    );
+    expect(p.documentos[0].decisao).toBe('pendente');
+  });
+
+  it('com o processo já decidido, todo documento sem pendência conta como aprovado', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'aguardando_assinaturas', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [documento('a')],
+      [],
+    );
+    expect(p.documentos[0].decisao).toBe('aprovado');
+  });
+
+  it('o pacote é só o que o criador enviou; TCEs da SES vão para a lista de TCEs', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'aprovado', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [
+        documento('pacote'),
+        documento('tce', { tipo: 'termo_compromisso', enviadoPorId: SES, estagiarioId: 'e1' }),
+        documento('oficio', { tipo: 'oficio', enviadoPorId: SES }),
+      ],
+      [],
+    );
+    expect(p.documentos.map((d) => d.id)).toEqual(['pacote']);
+    expect(p.tces).toEqual([expect.objectContaining({ id: 'tce', estagiario: 'Ana' })]);
+  });
+
+  it('marcação da sessão aprova durante a análise, mas não apaga uma pendência', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'em_analise', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [documento('a'), documento('b')],
+      [pendencia('a', '2026-11-11T10:00:00.000Z')],
+      new Set(['a', 'b']),
+    );
+    expect(p.documentos.map((d) => d.decisao)).toEqual(['pendencia', 'aprovado']);
+  });
+
+  it('o motivo da devolução lista as pendências e respeita o limite da API', () => {
+    const p = montarProcesso(
+      { ...processoBase, status: 'em_analise', enviadoEm: '2026-11-10T10:00:00.000Z' },
+      [documento('a')],
+      [{ ...pendencia('a', '2026-11-11T10:00:00.000Z'), texto: 'x'.repeat(5000) }],
+    );
+    const motivo = motivoDaDevolucao(p.documentos);
+    expect(motivo.startsWith('Documentos com pendência:\n- Apólice de seguro: ')).toBe(true);
+    expect(motivo.length).toBeLessThanOrEqual(2000);
+  });
+});
+
+describe('analiseService contra a API (servidor falso)', () => {
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+  });
+
+  it('processo inexistente vira ProcessoNaoEncontradoError', async () => {
+    loginAs('COORDENACAO_SES');
     await expect(buscarProcessoParaAnalise('nao-existe')).rejects.toBeInstanceOf(ProcessoNaoEncontradoError);
   });
 
-  it('iniciar análise só a partir de enviado', async () => {
-    expect((await iniciarAnalise('demo')).status).toBe('em_analise');
-    await expect(iniciarAnalise('demo')).rejects.toBeInstanceOf(TransicaoInvalidaError);
+  it('transição recusada (409) vira TransicaoInvalidaError', async () => {
+    loginAs('COORDENACAO_SES');
+    await expect(iniciarAnalise('em-analise')).rejects.toBeInstanceOf(TransicaoInvalidaError);
   });
 
-  it('não decide documento fora de análise', async () => {
-    await expect(decidirDocumento('demo', 'apolice', { decisao: 'aprovado' })).rejects.toBeInstanceOf(
+  it('ciclo completo: devolve, a UNDB corrige e reenvia, e a nova rodada recomeça a análise', async () => {
+    loginAs('COORDENACAO_SES');
+    await concluirAnalise('em-analise', 'pendencia');
+
+    loginAs('REPRESENTANTE_UNDB');
+    let p = await buscarProcessoParaAnalise('em-analise');
+    expect(p.status).toBe('pendencia');
+    const apolice = p.documentos.find((d) => d.tipo === 'apolice')!;
+    expect(apolice.decisao).toBe('pendencia');
+    await expect(reenviarProcesso('em-analise')).rejects.toBeInstanceOf(TransicaoInvalidaError);
+
+    p = await substituirDocumento('em-analise', apolice.id, pdf('apolice-nova'));
+    expect(p.documentos.filter((d) => d.decisao === 'pendencia')).toHaveLength(0);
+    p = await reenviarProcesso('em-analise');
+    expect(p.status).toBe('enviado');
+
+    loginAs('COORDENACAO_SES');
+    p = await buscarProcessoParaAnalise('em-analise');
+    const nova = p.documentos.find((d) => d.tipo === 'apolice')!;
+    expect(nova.decisao).toBe('pendente');
+    // Os que não mudaram continuam aprovados da rodada anterior.
+    expect(p.documentos.filter((d) => d.decisao === 'aprovado')).toHaveLength(6);
+  });
+
+  it('o mesmo arquivo duas vezes no processo é ArquivoRepetidoError e nada muda', async () => {
+    loginAs('REPRESENTANTE_UNDB');
+    const p = await buscarProcessoParaAnalise('devolvido');
+    const [primeiro, segundo] = p.documentos.filter((d) => d.decisao === 'pendencia');
+    await substituirDocumento('devolvido', primeiro.id, pdf('igual'));
+    await expect(substituirDocumento('devolvido', segundo.id, pdf('igual'))).rejects.toBeInstanceOf(
+      ArquivoRepetidoError,
+    );
+    const depois = await buscarProcessoParaAnalise('devolvido');
+    expect(depois.documentos.find((d) => d.id === segundo.id)?.decisao).toBe('pendencia');
+  });
+
+  it('aprovar documento com pendência da rodada é recusado', async () => {
+    loginAs('COORDENACAO_SES');
+    const p = await buscarProcessoParaAnalise('em-analise');
+    const apolice = p.documentos.find((d) => d.decisao === 'pendencia')!;
+    await expect(decidirDocumento('em-analise', apolice.id, { decisao: 'aprovado' })).rejects.toBeInstanceOf(
       TransicaoInvalidaError,
     );
   });
 
-  it('pendência exige comentário e o registra no documento', async () => {
-    await iniciarAnalise('demo');
-    await expect(decidirDocumento('demo', 'apolice', { decisao: 'pendencia', comentario: '  ' })).rejects.toBeInstanceOf(
-      TransicaoInvalidaError,
-    );
-    const p = await decidirDocumento('demo', 'apolice', { decisao: 'pendencia', comentario: ' Vencida ' });
-    const d = p.documentos.find((x) => x.id === 'apolice')!;
-    expect(d.decisao).toBe('pendencia');
-    expect(d.comentarios.at(-1)).toMatchObject({ tipo: 'pendencia', texto: 'Vencida' });
+  it('lista do painel filtra por status e esconde rascunhos da coordenação', async () => {
+    loginAs('COORDENACAO_SES');
+    const todos = await listarProcessos({});
+    expect(todos.total).toBe(4);
+    const pendentes = await listarProcessos({ status: 'pendencia' });
+    expect(pendentes.itens.map((p) => p.id)).toEqual(['devolvido']);
   });
 
-  it('aprovar o processo exige todos os documentos aprovados', async () => {
-    await iniciarAnalise('demo');
-    await expect(concluirAnalise('demo', 'aprovado')).rejects.toBeInstanceOf(TransicaoInvalidaError);
-    let p = await buscarProcessoParaAnalise('demo');
-    for (const d of p.documentos) p = await decidirDocumento('demo', d.id, { decisao: 'aprovado' });
-    // O estado persistido é `aprovado`; a geração dos TCEs (→ aguardando_assinaturas) é passo do sistema.
-    expect((await concluirAnalise('demo', 'aprovado')).status).toBe('aprovado');
-  });
-
-  it('devolver exige ao menos uma pendência', async () => {
-    await expect(concluirAnalise('em-analise', 'pendencia')).resolves.toMatchObject({ status: 'pendencia' });
-    await iniciarAnalise('demo');
-    await expect(concluirAnalise('demo', 'pendencia')).rejects.toBeInstanceOf(TransicaoInvalidaError);
-  });
-
-  it('devolve cópias: alterar o resultado não muda a base', async () => {
-    const p = await buscarProcessoParaAnalise('demo');
-    p.status = 'concluido';
-    expect((await buscarProcessoParaAnalise('demo')).status).toBe('enviado');
-  });
-
-  describe('ciclo de correção do representante', () => {
-    const novo = (nome: string) => ({ nomeArquivo: nome, tamanhoBytes: 2048, hashSha256: `h-${nome}`.padEnd(64, '0') });
-
-    it('lista os processos da instituição com os devolvidos primeiro', async () => {
-      const lista = await listarMeusProcessos();
-      expect(lista[0]).toMatchObject({ id: 'devolvido', status: 'pendencia', pendencias: 2 });
-      expect(lista.map((r) => r.id)).toEqual(expect.arrayContaining(['demo', 'em-analise', 'aprovado', 'devolvido']));
-    });
-
-    it('substituir exige processo devolvido e documento em pendência', async () => {
-      await expect(substituirDocumento('demo', 'apolice', novo('a.pdf'))).rejects.toBeInstanceOf(TransicaoInvalidaError);
-      await expect(substituirDocumento('devolvido', 'plano-atividades', novo('a.pdf'))).rejects.toBeInstanceOf(
-        TransicaoInvalidaError,
-      );
-      await expect(substituirDocumento('devolvido', 'nao-existe', novo('a.pdf'))).rejects.toBeInstanceOf(
-        TransicaoInvalidaError,
-      );
-      await expect(substituirDocumento('nao-existe', 'apolice', novo('a.pdf'))).rejects.toBeInstanceOf(
-        ProcessoNaoEncontradoError,
-      );
-    });
-
-    it('substituir sobe a versão, volta o documento a "não analisado" e preserva o histórico', async () => {
-      const antes = (await buscarProcessoParaAnalise('devolvido')).documentos.find((d) => d.id === 'apolice')!;
-      const p = await substituirDocumento('devolvido', 'apolice', novo('apolice-v2.pdf'));
-      const d = p.documentos.find((x) => x.id === 'apolice')!;
-      expect(d).toMatchObject({
-        versao: antes.versao + 1,
-        decisao: 'pendente',
-        nomeArquivo: 'apolice-v2.pdf',
-        tamanhoBytes: 2048,
-      });
-      expect(d.hashSha256).toBe(novo('apolice-v2.pdf').hashSha256);
-      expect(d.comentarios).toEqual(antes.comentarios);
-      // Opção A: os documentos já aprovados continuam aprovados.
-      expect(p.documentos.filter((x) => x.decisao === 'aprovado').length).toBeGreaterThan(0);
-    });
-
-    it('recusa arquivo com o mesmo conteúdo de outro documento do processo ou do próprio', async () => {
-      const p = await buscarProcessoParaAnalise('devolvido');
-      const outro = p.documentos.find((d) => d.decisao === 'aprovado')!;
-      await expect(
-        substituirDocumento('devolvido', 'apolice', { ...novo('x.pdf'), hashSha256: outro.hashSha256 }),
-      ).rejects.toBeInstanceOf(ArquivoRepetidoError);
-      const proprio = p.documentos.find((d) => d.id === 'apolice')!;
-      await expect(
-        substituirDocumento('devolvido', 'apolice', { ...novo('x.pdf'), hashSha256: proprio.hashSha256 }),
-      ).rejects.toBeInstanceOf(ArquivoRepetidoError);
-    });
-
-    it('sem hash (navegador sem SubtleCrypto) o serviço gera o seu e segue', async () => {
-      const p = await substituirDocumento('devolvido', 'apolice', { nomeArquivo: 'a.pdf', tamanhoBytes: 10 });
-      expect(p.documentos.find((d) => d.id === 'apolice')!.hashSha256).toMatch(/^[0-9a-f]{64}$/);
-    });
-
-    it('reenviar só com todas as pendências corrigidas: pendencia → enviado', async () => {
-      await expect(reenviarProcesso('devolvido')).rejects.toBeInstanceOf(TransicaoInvalidaError);
-      const abertas = (await buscarProcessoParaAnalise('devolvido')).documentos.filter((d) => d.decisao === 'pendencia');
-      for (const d of abertas) await substituirDocumento('devolvido', d.id, novo(`${d.id}-v2.pdf`));
-      const p = await reenviarProcesso('devolvido');
-      expect(p.status).toBe('enviado');
-      await expect(reenviarProcesso('devolvido')).rejects.toBeInstanceOf(TransicaoInvalidaError);
-    });
-
-    it('fecha o ciclo com a coordenação: o reenviado volta à análise e mantém os aprovados', async () => {
-      const abertas = (await buscarProcessoParaAnalise('devolvido')).documentos.filter((d) => d.decisao === 'pendencia');
-      for (const d of abertas) await substituirDocumento('devolvido', d.id, novo(`${d.id}-v2.pdf`));
-      await reenviarProcesso('devolvido');
-      const emAnalise = await iniciarAnalise('devolvido');
-      expect(emAnalise.status).toBe('em_analise');
-      const aprovados = emAnalise.documentos.filter((d) => d.decisao === 'aprovado');
-      const naoAnalisados = emAnalise.documentos.filter((d) => d.decisao === 'pendente');
-      expect(aprovados.length).toBe(emAnalise.documentos.length - abertas.length);
-      expect(naoAnalisados.map((d) => d.id).sort()).toEqual(abertas.map((d) => d.id).sort());
-    });
+  it('meus processos: devolvido primeiro, com a contagem de pendências', async () => {
+    loginAs('REPRESENTANTE_UNDB');
+    const lista = await listarMeusProcessos();
+    expect(lista[0]).toMatchObject({ id: 'devolvido', pendencias: 2, totalDocumentos: 7 });
+    // Em análise a pendência ainda é provisória: o representante não a vê.
+    expect(lista.find((r) => r.id === 'em-analise')?.pendencias).toBe(0);
   });
 });

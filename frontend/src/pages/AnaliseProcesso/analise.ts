@@ -22,6 +22,8 @@ export interface DocumentoAnalise {
   tipo: string;
   /** Nome do estagiário dono do documento; ausente = documento do processo inteiro. */
   estagiario?: string;
+  /** Id do estagiário no servidor (a nova versão vai para o mesmo estagiário). */
+  estagiarioId?: string | null;
   nomeArquivo: string;
   tamanhoBytes: number;
   hashSha256: string;
@@ -39,7 +41,26 @@ export interface ProcessoAnalise {
   instituicao: string;
   enviadoEm: string;
   estagiarios: number;
+  /** Estagiários do lote (id e nome), para conferir os TCEs gerados. */
+  listaEstagiarios?: { id: string; nome: string }[];
   documentos: DocumentoAnalise[];
+  /** TCEs gerados pela coordenação (um por estagiário), depois da aprovação. */
+  tces?: TceDoProcesso[];
+}
+
+export interface TceDoProcesso {
+  id: string;
+  estagiarioId: string | null;
+  estagiario: string;
+  nomeArquivo: string;
+  criadoEm: string;
+}
+
+/** Cada estagiário do lote tem o seu TCE gerado: só então dá para iniciar as assinaturas. */
+export function tcesCompletos(p: ProcessoAnalise): boolean {
+  const lista = p.listaEstagiarios ?? [];
+  const comTce = new Set((p.tces ?? []).map((t) => t.estagiarioId));
+  return lista.length > 0 && lista.every((e) => comTce.has(e.id));
 }
 
 export { formatarData } from '../../lib/data.ts';
