@@ -1,8 +1,6 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { Pen, User, Settings } from 'lucide-react';
 import Login from './pages/Login.tsx';
-import Cadastro from './pages/Cadastro.tsx';
-import CadastroSucesso from './pages/CadastroSucesso.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import AcessoNegado from './pages/AcessoNegado.tsx';
 import AppShell from './components/layout/AppShell.tsx';
@@ -22,8 +20,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/cadastro" element={<Cadastro />} />
-      <Route path="/cadastro/sucesso" element={<CadastroSucesso />} />
+      <Route path="/cadastro/*" element={<Navigate to="/login" replace />} />
       <Route path="/acesso-negado" element={<AcessoNegado />} />
 
       {/* Qualquer usuário autenticado */}
