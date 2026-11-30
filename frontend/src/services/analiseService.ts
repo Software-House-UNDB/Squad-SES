@@ -30,7 +30,8 @@ import {
   type TceDoProcesso,
   type TipoComentario,
 } from '../pages/AnaliseProcesso/analise.ts';
-import { numeroDoProcesso, type StatusProcesso } from '../domain/processo.ts';
+import { numeroDoProcesso, STATUS_PROCESSO_LABEL, type StatusProcesso } from '../domain/processo.ts';
+import { formatarDataCSV, gerarCSV, baixarCSV } from '../lib/csv.ts';
 import { ArquivoRepetidoError, enviarDocumento, type TipoEnvio } from './uploadService.ts';
 
 export class ProcessoNaoEncontradoError extends Error {
@@ -434,6 +435,51 @@ export async function listarProcessos(filtro: {
     throw new Error('resposta inesperada de GET /processos');
   }
   return dados;
+}
+
+const LIMITE_EXPORT = 100;
+
+const CABECALHO_CSV = [
+  'Número',
+  'Status',
+  'IES / Autor',
+  'Criado em',
+  'Enviado em',
+  'Última atualização',
+  'Estagiários',
+];
+
+function linhaDoProcesso(p: ProcessoListadoApi): string[] {
+  return [
+    numeroDoProcesso(p.id),
+    STATUS_PROCESSO_LABEL[p.status] ?? p.status,
+    p.criadoPor?.nome ?? '',
+    formatarDataCSV(p.criadoEm),
+    formatarDataCSV(p.enviadoEm),
+    formatarDataCSV(p.atualizadoEm),
+    String(p._count.estagiarios),
+  ];
+}
+
+/**
+ * Busca TODOS os processos que atendem ao filtro (percorrendo as páginas da API)
+ * e gera o CSV. O nome do arquivo é processos-AAAA-MM-DD.csv.
+ */
+export async function exportarProcessosCSV(filtro: { status?: StatusProcesso }): Promise<void> {
+  const todos: ProcessoListadoApi[] = [];
+  let pagina = 1;
+  let total = Infinity;
+  while (todos.length < total) {
+    const dados = await listarProcessos({ ...filtro, pagina, limite: LIMITE_EXPORT });
+    total = dados.total;
+    todos.push(...dados.itens);
+    pagina++;
+    if (dados.itens.length === 0) break;
+  }
+  const linhas = todos.map(linhaDoProcesso);
+  const conteudo = gerarCSV(CABECALHO_CSV, linhas);
+  const hoje = new Date().toISOString().slice(0, 10);
+  baixarCSV(conteudo, `processos-${hoje}.csv`);
 }
 
 /** Visão do representante: os processos da instituição, com os devolvidos primeiro. */

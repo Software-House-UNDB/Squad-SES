@@ -11,7 +11,7 @@ import ListaProcessos from './ListaProcessos.tsx';
 
 vi.mock('../../services/analiseService.ts', async (original) => {
   const real = await original<typeof import('../../services/analiseService.ts')>();
-  return { ...real, listarProcessos: vi.fn(real.listarProcessos) };
+  return { ...real, listarProcessos: vi.fn(real.listarProcessos), exportarProcessosCSV: vi.fn() };
 });
 
 const abrir = () => {
@@ -31,7 +31,8 @@ describe('ListaProcessos (painel da coordenação)', () => {
     queryClient.clear();
     reiniciarServidorFalso();
     usarServidorFalso();
-    vi.mocked(servico.listarProcessos).mockClear();
+    vi.mocked(servico.listarProcessos).mockRestore();
+    vi.mocked(servico.exportarProcessosCSV).mockReset();
   });
 
   it('lista os processos da API com autor, status e estagiários', async () => {
@@ -68,5 +69,47 @@ describe('ListaProcessos (painel da coordenação)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os processos');
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
+
+  // --- Exportar CSV ---
+
+  it('botão Exportar CSV aparece habilitado quando há processos', async () => {
+    abrir();
+    await screen.findByRole('table');
+    const btn = screen.getByRole('button', { name: 'Exportar CSV' });
+    expect(btn).toBeEnabled();
+  });
+
+  it('botão Exportar CSV fica desabilitado enquanto a lista está vazia', async () => {
+    vi.mocked(servico.listarProcessos).mockResolvedValue({ itens: [], total: 0, pagina: 1, limite: 20 });
+    abrir();
+    // Espera pelo texto "Nenhum processo" que indica a carga terminou
+    await screen.findByText('Nenhum processo encontrado.');
+    const btn = screen.getByRole('button', { name: 'Exportar CSV' });
+    expect(btn).toBeDisabled();
+  });
+
+  it('botão Exportar CSV chama exportarProcessosCSV com o filtro atual', async () => {
+    abrir();
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    expect(vi.mocked(servico.exportarProcessosCSV)).toHaveBeenCalledWith({ status: undefined });
+  });
+
+  it('botão Exportar CSV passa o status filtrado', async () => {
+    abrir();
+    await screen.findByRole('table');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'pendencia');
+    await screen.findByText('1 processo');
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    expect(vi.mocked(servico.exportarProcessosCSV)).toHaveBeenCalledWith({ status: 'pendencia' });
+  });
+
+  it('mostra erro quando a exportação falha', async () => {
+    vi.mocked(servico.exportarProcessosCSV).mockRejectedValueOnce(new Error('rede'));
+    abrir();
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível exportar');
   });
 });
