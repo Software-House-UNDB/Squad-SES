@@ -14,6 +14,7 @@ import MeusProcessos from './pages/MeusProcessos/MeusProcessos.tsx';
 import NovoProcesso from './pages/NovoProcesso/NovoProcesso.tsx';
 import ListaProcessos from './pages/Processos/ListaProcessos.tsx';
 import Placeholder from './pages/Placeholder.tsx';
+import ValidarDocumento from './pages/Validar/ValidarDocumento.tsx';
 import ProtectedRoute from './routes/ProtectedRoute.tsx';
 import RootRedirect from './routes/RootRedirect.tsx';
 import { ACCESS } from './routes/permissions.ts';
@@ -27,6 +28,9 @@ export default function App() {
       <Route path="/acesso-negado" element={<AcessoNegado />} />
       {/* Pública: supervisor, diretor da ESP-MA e estagiário assinam pelo link do e-mail, sem login (RF-04). */}
       <Route path="/assinar/:token" element={<AssinaturaSignatario />} />
+      {/* Validação pública do documento assinado (RF-17): sem login */}
+      <Route path="/validar" element={<ValidarDocumento />} />
+      <Route path="/validar/:codigo" element={<ValidarDocumento />} />
 
       {/* Qualquer usuário autenticado */}
       <Route element={<ProtectedRoute />}>
