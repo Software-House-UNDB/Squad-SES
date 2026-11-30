@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
 import * as servico from '../../services/analiseService.ts';
+import { ArquivoRecusadoError } from '../../services/uploadService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
 import { reiniciarServidorFalso, usarServidorFalso } from '../../test/servidorFalsoAnalise.ts';
 import CorrecaoProcesso from './CorrecaoProcesso.tsx';
@@ -26,7 +27,8 @@ vi.mock('../../services/analiseService.ts', async (original) => {
 
 // Conteúdo único por arquivo: o mesmo conteúdo em dois documentos é tratado como arquivo repetido.
 let sequencia = 0;
-const pdf = (nome = 'corrigido.pdf') => new File([`conteudo-${sequencia++}`], nome, { type: 'application/pdf' });
+const pdf = (nome = 'corrigido.pdf') =>
+  new File([`conteudo-${sequencia++}`], nome, { type: 'application/pdf' });
 
 const abrir = (id: string) => {
   loginAs('REPRESENTANTE_UNDB');
@@ -63,9 +65,15 @@ describe('CorrecaoProcesso', () => {
     expect(container.querySelectorAll('.mp-doc--pendencia')).toHaveLength(2);
 
     const apolice = cartao('Apólice de seguro');
-    expect(within(apolice).getByText('A apólice está vencida. Envie a vigente.')).toBeInTheDocument();
-    expect(within(cartao('Plano de atividades')).queryByText(/Motivo da pendência/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Anexar nova versão de Plano de atividades')).not.toBeInTheDocument();
+    expect(
+      within(apolice).getByText('A apólice está vencida. Envie a vigente.'),
+    ).toBeInTheDocument();
+    expect(
+      within(cartao('Plano de atividades')).queryByText(/Motivo da pendência/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Anexar nova versão de Plano de atividades'),
+    ).not.toBeInTheDocument();
 
     expect(botao('Reenviar processo')).toBeDisabled();
     expect(screen.getByText(/Substitua os 2 documentos com pendência/)).toBeInTheDocument();
@@ -77,10 +85,14 @@ describe('CorrecaoProcesso', () => {
 
     await userEvent.upload(anexo(APOLICE), pdf('apolice-vigente.pdf'));
 
-    await waitFor(() => expect(within(cartao(APOLICE)).getByText('Aguardando análise')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(cartao(APOLICE)).getByText('Aguardando análise')).toBeInTheDocument(),
+    );
     const apolice = cartao(APOLICE);
     expect(within(apolice).getByText(/apolice-vigente\.pdf/)).toBeInTheDocument();
-    expect(within(apolice).queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument();
+    expect(
+      within(apolice).queryByLabelText(`Anexar nova versão de ${APOLICE}`),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/Substitua o documento com pendência/)).toBeInTheDocument();
     expect(botao('Reenviar processo')).toBeDisabled();
   });
@@ -89,7 +101,9 @@ describe('CorrecaoProcesso', () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), pdf());
-    await waitFor(() => expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument(),
+    );
     await userEvent.upload(anexo(DECLARACAO), pdf());
     await waitFor(() => expect(botao('Reenviar processo')).toBeEnabled());
     expect(screen.getByText(/Todas as pendências foram corrigidas/)).toBeInTheDocument();
@@ -102,7 +116,9 @@ describe('CorrecaoProcesso', () => {
     await waitFor(() => expect(servico.reenviarProcesso).toHaveBeenCalledWith('devolvido'));
     expect(await screen.findByText('Processo reenviado')).toBeInTheDocument();
     expect(screen.getAllByText('Enviado').length).toBeGreaterThan(0);
-    expect(screen.getByText(/aguardando a coordenação da SES iniciar a análise/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/aguardando a coordenação da SES iniciar a análise/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reenviar processo' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Anexar nova versão/)).not.toBeInTheDocument();
   });
@@ -111,7 +127,9 @@ describe('CorrecaoProcesso', () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), pdf());
-    await waitFor(() => expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument(),
+    );
     await userEvent.upload(anexo(DECLARACAO), pdf());
     await waitFor(() => expect(botao('Reenviar processo')).toBeEnabled());
     await userEvent.click(botao('Reenviar processo'));
@@ -126,7 +144,9 @@ describe('CorrecaoProcesso', () => {
     await userEvent.upload(anexo(APOLICE), new File(['x'], 'foto.png', { type: 'image/png' }), {
       applyAccept: false,
     });
-    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent('Envie o arquivo em PDF');
+    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent(
+      'Envie o arquivo em PDF',
+    );
     expect(servico.substituirDocumento).not.toHaveBeenCalled();
     expect(within(cartao(APOLICE)).getByText('Pendência')).toBeInTheDocument();
   });
@@ -146,8 +166,13 @@ describe('CorrecaoProcesso', () => {
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     const igual = new File(['mesmo-conteudo'], 'a.pdf', { type: 'application/pdf' });
     await userEvent.upload(anexo(APOLICE), igual);
-    await waitFor(() => expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument());
-    await userEvent.upload(anexo(DECLARACAO), new File(['mesmo-conteudo'], 'b.pdf', { type: 'application/pdf' }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument(),
+    );
+    await userEvent.upload(
+      anexo(DECLARACAO),
+      new File(['mesmo-conteudo'], 'b.pdf', { type: 'application/pdf' }),
+    );
     expect(await within(cartao('Declaração do responsável')).findByRole('alert')).toHaveTextContent(
       'Este arquivo já foi anexado em outro documento',
     );
@@ -162,15 +187,33 @@ describe('CorrecaoProcesso', () => {
     });
     expect(await within(cartao(APOLICE)).findByRole('alert')).toBeInTheDocument();
     await userEvent.upload(anexo(APOLICE), pdf());
-    await waitFor(() => expect(within(cartao(APOLICE)).queryByRole('alert')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(cartao(APOLICE)).queryByRole('alert')).not.toBeInTheDocument(),
+    );
   });
 
   it('se o status mudou no servidor (409), avisa para recarregar', async () => {
-    vi.mocked(servico.substituirDocumento).mockRejectedValueOnce(new servico.TransicaoInvalidaError());
+    vi.mocked(servico.substituirDocumento).mockRejectedValueOnce(
+      new servico.TransicaoInvalidaError(),
+    );
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), pdf());
-    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent('O status deste processo mudou');
+    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent(
+      'O status deste processo mudou',
+    );
+  });
+
+  it('mostra o motivo da recusa quando o servidor não aceita o arquivo', async () => {
+    vi.mocked(servico.substituirDocumento).mockRejectedValueOnce(
+      new ArquivoRecusadoError('apenas arquivos PDF são aceitos'),
+    );
+    abrir('devolvido');
+    await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
+    await userEvent.upload(anexo(APOLICE), pdf());
+    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent(
+      'O servidor recusou o arquivo: apenas arquivos PDF são aceitos',
+    );
   });
 
   it('falha inesperada ao anexar mantém tudo como estava', async () => {
@@ -178,7 +221,9 @@ describe('CorrecaoProcesso', () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), pdf());
-    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent('Nada foi alterado');
+    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent(
+      'Nada foi alterado',
+    );
     expect(within(cartao(APOLICE)).getByText('Pendência')).toBeInTheDocument();
   });
 
@@ -186,7 +231,9 @@ describe('CorrecaoProcesso', () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), pdf());
-    await waitFor(() => expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`Anexar nova versão de ${APOLICE}`)).not.toBeInTheDocument(),
+    );
     await userEvent.upload(anexo(DECLARACAO), pdf());
     await waitFor(() => expect(botao('Reenviar processo')).toBeEnabled());
     vi.mocked(servico.reenviarProcesso).mockRejectedValueOnce(new Error('rede'));
@@ -238,7 +285,9 @@ describe('CorrecaoProcesso', () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     await userEvent.upload(anexo(APOLICE), new File([], 'vazio.pdf', { type: 'application/pdf' }));
-    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent('O arquivo está vazio');
+    expect(await within(cartao(APOLICE)).findByRole('alert')).toHaveTextContent(
+      'O arquivo está vazio',
+    );
     expect(servico.substituirDocumento).not.toHaveBeenCalled();
   });
 
@@ -259,7 +308,9 @@ describe('CorrecaoProcesso', () => {
       '/gerenciamento/meus-processos/devolvido',
     );
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
-    await userEvent.upload(anexo(APOLICE), new File(['x'], 'foto.png', { type: 'image/png' }), { applyAccept: false });
+    await userEvent.upload(anexo(APOLICE), new File(['x'], 'foto.png', { type: 'image/png' }), {
+      applyAccept: false,
+    });
     expect(await within(cartao(APOLICE)).findByRole('alert')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('link', { name: 'ir para outro processo' }));
@@ -270,7 +321,9 @@ describe('CorrecaoProcesso', () => {
   it('falha na carga mostra erro e permite tentar de novo', async () => {
     vi.mocked(servico.buscarProcessoParaAnalise).mockRejectedValueOnce(new Error('rede'));
     abrir('devolvido');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar o processo');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar o processo',
+    );
     await userEvent.click(botao('Tentar de novo'));
     expect(await screen.findByRole('heading', { name: 'Processo DEVOLVID' })).toBeInTheDocument();
   });
@@ -289,7 +342,9 @@ describe('CorrecaoProcesso', () => {
 
   it('processo aprovado mostra os retornos da SES ao representante, sem envio nem exclusão', async () => {
     abrir('aprovado');
-    expect(await screen.findByRole('heading', { name: 'Documentos de retorno da SES' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Documentos de retorno da SES' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar retorno' })).not.toBeInTheDocument();
   });
 
@@ -298,15 +353,22 @@ describe('CorrecaoProcesso', () => {
     await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
     const apolice = cartao(APOLICE);
     await userEvent.click(within(apolice).getByRole('button', { name: 'Responder à SES' }));
-    await userEvent.type(within(cartao(APOLICE)).getByLabelText('Responder à SES'), 'A nova apólice sai amanhã');
+    await userEvent.type(
+      within(cartao(APOLICE)).getByLabelText('Responder à SES'),
+      'A nova apólice sai amanhã',
+    );
     await userEvent.click(within(cartao(APOLICE)).getByRole('button', { name: 'Enviar' }));
-    expect(await within(cartao(APOLICE)).findByText('A nova apólice sai amanhã')).toBeInTheDocument();
+    expect(
+      await within(cartao(APOLICE)).findByText('A nova apólice sai amanhã'),
+    ).toBeInTheDocument();
     expect(within(cartao(APOLICE)).getByText('Sua resposta')).toBeInTheDocument();
   });
 
   it('processo devolvido (pendência) não mostra a área de retorno', async () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: /Processo DEVOLVID/ });
-    expect(screen.queryByRole('heading', { name: 'Documentos de retorno da SES' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Documentos de retorno da SES' }),
+    ).not.toBeInTheDocument();
   });
 });
