@@ -7,6 +7,7 @@ import {
   saveSession,
   UNAUTHORIZED_EVENT,
 } from '../auth/session.ts';
+import { shouldRetry } from '../lib/queryClient.ts';
 import { api, getErrorMessage } from './api.ts';
 
 const usuario = {
@@ -132,6 +133,28 @@ describe('cliente axios', () => {
 
     expect(refresh).not.toHaveBeenCalled();
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('429 na renovação mantém a sessão, sem insistir, e entrega o erro do limite', async () => {
+    login('old', 'refresh-1');
+    const calls = serverAccepting('new');
+    const limite = new AxiosError('too many', 'ERR_BAD_REQUEST', undefined, null, {
+      data: { erro: 'muitas_tentativas' },
+      status: 429,
+      statusText: '',
+      headers: {},
+      config: {} as InternalAxiosRequestConfig,
+    });
+    const refresh = vi.spyOn(axios, 'post').mockRejectedValue(limite);
+
+    await expect(api.get('/x')).rejects.toBe(limite);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(['Bearer old']);
+    expect(getRefreshToken()).toBe('refresh-1');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    // Sem repetição automática das consultas (4xx).
+    expect(shouldRetry(0, limite)).toBe(false);
   });
 
   it('falha de rede na renovação mantém a sessão', async () => {
