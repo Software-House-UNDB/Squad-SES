@@ -28,6 +28,17 @@ Credenciais locais:
 - Postgres: `localhost:5432` (`postgres`/`postgres`, database `ses_dev`)
 - Console MinIO: http://localhost:9001 (`minioadmin`/`minioadmin`)
 
+## Contas de demonstração
+
+O MVP usa contas pré-cadastradas (sem autocadastro). Para criá-las no banco local ou no Neon:
+
+```bash
+npm run build --workspace=backend
+npm run seed --workspace=backend
+```
+
+O seed cria `coordenacao@ses.ma.gov.br` e `representante@undb.edu.br` com a senha definida em `SEED_SENHA` no `backend/.env` (veja `backend/.env.example`). Nunca commite a senha no repositório. No staging, use uma senha forte, diferente da de dev, e passe só para o time.
+
 ## Estrutura
 
 Monorepo com npm workspaces:

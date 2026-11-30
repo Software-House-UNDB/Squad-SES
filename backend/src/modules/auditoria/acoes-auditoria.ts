@@ -24,6 +24,13 @@ export const ACOES_AUDITORIA = [
   'DOWNLOAD',
   // Lembrete do cron a quem ainda não assinou (sem usuário: ação do sistema).
   'LEMBRETE',
+  // Contas (LGPD). Troca de senha pelo próprio usuário (nunca a senha nem o hash).
+  'TROCA_SENHA',
+  // Aceite do termo de uso: versão, data/hora, IP e navegador.
+  'ACEITE_TERMO',
+  // Coordenação SES desativa ou reativa uma conta (RF-24: ninguém é apagado).
+  'INATIVACAO',
+  'REATIVACAO',
 ] as const;
 
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number];

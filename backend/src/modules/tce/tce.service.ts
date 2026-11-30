@@ -7,6 +7,12 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../../storage/storage.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
+import { urlDoFrontend } from '../../common/frontend-url.js';
+import {
+  formatarCodigo,
+  gerarCodigoValidacao,
+  urlDeValidacao,
+} from '../assinaturas/codigo-validacao.js';
 import { calcularSha256, MIME_PDF } from '../documentos/arquivo.js';
 import { RenderizadorPdfService } from './renderizador-pdf.service.js';
 import {
@@ -22,6 +28,7 @@ type TceGerado = {
   conteudo: Buffer;
   hashSha256: string;
   storageKey: string;
+  codigoValidacao: string;
 };
 
 /**
@@ -59,11 +66,19 @@ export class TceService {
     const configuracao = lerConfiguracaoTce((nome) => this.config.get<string>(nome));
     garantirDadosTce(processo);
 
+    // O código de validação (RF-17) nasce aqui, e não no /iniciar, porque vai
+    // impresso no PDF: depois da geração o arquivo (e o hash) não mudam mais.
+    const frontend = urlDoFrontend(this.config.get<string>('FRONTEND_URL'));
+    const codigos = processo.estagiarios.map(() => gerarCodigoValidacao());
+
     // A renderização e o upload ficam fora da transação: levam segundos.
     const emissao = new Date();
     const pdfs = await this.renderizador.renderizarTces(
-      processo.estagiarios.map((estagiario) =>
-        montarDadosTce(processo, estagiario, configuracao, emissao),
+      processo.estagiarios.map((estagiario, i) =>
+        montarDadosTce(processo, estagiario, configuracao, emissao, {
+          codigo: formatarCodigo(codigos[i]),
+          url: urlDeValidacao(frontend, codigos[i]),
+        }),
       ),
     );
     const gerados: TceGerado[] = processo.estagiarios.map((estagiario, i) => ({
@@ -72,6 +87,7 @@ export class TceService {
       conteudo: pdfs[i],
       hashSha256: calcularSha256(pdfs[i]),
       storageKey: `processos/${processoId}/tce/${randomUUID()}.pdf`,
+      codigoValidacao: codigos[i],
     }));
 
     const enviados: string[] = [];
@@ -143,6 +159,7 @@ export class TceService {
             tamanhoBytes: tce.conteudo.length,
             hashSha256: tce.hashSha256,
             storageKey: tce.storageKey,
+            codigoValidacao: tce.codigoValidacao,
             enviadoPorId: usuario.id,
           },
         });

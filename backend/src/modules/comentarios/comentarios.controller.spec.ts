@@ -33,7 +33,7 @@ beforeAll(async () => {
     providers: [
       { provide: ComentariosService, useValue: servico },
       // O JwtAuthGuard real lê o segredo daqui.
-      { provide: ConfigService, useValue: { getOrThrow: () => SEGREDO } },
+      { provide: ConfigService, useValue: { getOrThrow: () => SEGREDO, get: () => undefined } },
     ],
   }).compile();
   app = modulo.createNestApplication();

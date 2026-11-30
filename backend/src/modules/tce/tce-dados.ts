@@ -159,7 +159,12 @@ export type DadosTce = {
   dia: string;
   mes: string;
   ano: string;
+  // Validação pública (RF-17): código e link impressos no rodapé de cada página.
+  codigo_validacao: string;
+  url_validacao: string;
 };
+
+export type ValidacaoTce = { codigo: string; url: string };
 
 // Data de emissão no fuso do Maranhão (UTC-3, sem horário de verão).
 const FUSO_EMISSAO = 'America/Fortaleza';
@@ -170,6 +175,7 @@ export function montarDadosTce(
   estagiario: EstagiarioParaTce,
   configuracao: ConfiguracaoTce,
   emissao: Date,
+  validacao: ValidacaoTce,
 ): DadosTce {
   const parte = (opcoes: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO_EMISSAO, ...opcoes }).format(emissao);
@@ -205,6 +211,8 @@ export function montarDadosTce(
     dia: parte({ day: '2-digit' }),
     mes: parte({ month: 'long' }),
     ano: parte({ year: 'numeric' }),
+    codigo_validacao: validacao.codigo,
+    url_validacao: validacao.url,
   };
 }
 

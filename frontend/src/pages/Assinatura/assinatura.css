@@ -1,0 +1,634 @@
+/* Área pública do signatário (link do e-mail). Medidas do Figma "#8 — Assinatura · Signatário", tokens de index.css. */
+
+.assinatura {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg);
+  font-family: var(--font-app);
+  color: var(--color-text);
+}
+
+.assinatura__topo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 72px;
+  padding: 0 48px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.assinatura__topo-divisor {
+  width: 1px;
+  height: 32px;
+  background: #e5e7eb;
+}
+
+.assinatura__topo-titulo {
+  font-size: 14px;
+  font-weight: 500;
+  color: #4a5565;
+}
+
+.assinatura__conteudo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 64px 16px;
+}
+
+.assinatura__conteudo--larga {
+  padding: 32px 24px;
+}
+
+.assinatura__rodape {
+  padding: 10px 16px;
+  background: #fff;
+  border-top: 1px solid #e5e7eb;
+  text-align: center;
+  font-size: 14px;
+  color: #4a5565;
+}
+
+.assinatura__status {
+  margin-top: 48px;
+  color: var(--color-text-muted);
+}
+
+/* Cartão central (identificação, código, comprovante, link indisponível) */
+.assinatura__cartao {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  width: 100%;
+  max-width: 560px;
+  padding: 32px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 41, 0.05);
+}
+
+.assinatura__cartao--estreito {
+  max-width: 480px;
+}
+
+.assinatura__cartao--medio {
+  max-width: 600px;
+}
+
+.assinatura__cartao--centro {
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.assinatura__icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+}
+
+.assinatura__cartao--centro .assinatura__icone,
+.assinatura__cartao--medio .assinatura__icone {
+  align-self: flex-start;
+}
+
+.assinatura__cartao--centro .assinatura__icone {
+  align-self: center;
+  width: 40px;
+  height: 40px;
+}
+
+.assinatura__cartao--centro .assinatura__icone svg {
+  width: 20px;
+  height: 20px;
+}
+
+.assinatura__icone--primario {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.assinatura__icone--sucesso {
+  background: var(--status-approved-bg);
+  color: var(--status-approved-text);
+}
+
+.assinatura__icone--aviso {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-text);
+}
+
+.assinatura__titulo {
+  margin: 0;
+  font-size: 24px;
+  line-height: 35px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.assinatura__cartao--centro .assinatura__titulo {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.assinatura__texto {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: #4a5565;
+}
+
+.assinatura__texto--menor {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.assinatura__cartao--centro .assinatura__texto {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.assinatura__codigo-erro {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f3f4f6;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.assinatura__documento {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.assinatura__documento-icone {
+  display: flex;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.assinatura__documento-texto {
+  min-width: 0;
+}
+
+.assinatura__documento-titulo {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.assinatura__documento-detalhe {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}
+
+.assinatura__validade {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.assinatura__rodape-cartao {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 17px;
+  color: #9ca3af;
+}
+
+/* Botão primário da área pública (40px, largura total) */
+.assinatura__botao {
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.assinatura__botao--auto {
+  width: auto;
+}
+
+.assinatura__botao:hover:not(:disabled) {
+  background: var(--color-primary-dark);
+}
+
+.assinatura__botao:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.assinatura__botao:focus-visible,
+.assinatura__link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.assinatura__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: center;
+}
+
+.assinatura__link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.assinatura__link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.assinatura__reenvio {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.assinatura__reenvio-espera {
+  font-weight: 500;
+  color: #9ca3af;
+}
+
+/* Avisos (erro / informação) */
+.assinatura__aviso {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.assinatura__aviso p {
+  margin: 0;
+}
+
+.assinatura__aviso svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.assinatura__aviso-titulo {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.assinatura__aviso--erro {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: var(--status-rejected-text);
+}
+
+.assinatura__aviso--info {
+  margin-top: 16px;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: var(--status-info-text);
+}
+
+/* Código de 6 dígitos */
+.otp {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.otp__digito {
+  width: 52px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  color: #111827;
+  text-align: center;
+  outline: none;
+}
+
+.otp__digito:focus {
+  border: 2px solid var(--color-primary);
+}
+
+.otp__digito--erro {
+  border-color: #f87171;
+}
+
+.otp__digito:disabled {
+  opacity: 0.6;
+}
+
+/* Comprovante */
+.assinatura__evidencias {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 14px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.assinatura__evidencias dt,
+.assinatura__detalhes dt,
+.assinatura__resumo dt {
+  font-size: 12px;
+  line-height: 17px;
+  color: #6b7280;
+}
+
+.assinatura__evidencias dd,
+.assinatura__detalhes dd,
+.assinatura__resumo dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.assinatura__evidencias-par {
+  display: flex;
+  gap: 24px;
+}
+
+.assinatura__codigo-validacao {
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  color: var(--color-primary) !important;
+}
+
+.assinatura__hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+}
+
+/* Leitura do PDF */
+.assinatura__leitura {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  width: 100%;
+  max-width: 1224px;
+}
+
+.assinatura__pdf {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: min(840px, calc(100svh - 72px - 40px - 64px));
+  min-height: 520px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.assinatura__visualizador {
+  flex: 1;
+  gap: 0;
+}
+
+.assinatura__visualizador .pdf-viewer__barra {
+  padding: 10px 16px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.assinatura__visualizador .pdf-viewer__area {
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  background: #f3f4f6;
+  padding: 24px;
+}
+
+.assinatura__progresso {
+  padding: 12px 16px;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+.assinatura__progresso-texto {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 19px;
+  color: #4a5565;
+}
+
+.assinatura__progresso-texto--ok {
+  color: var(--status-approved-text);
+  font-weight: 500;
+}
+
+.assinatura__barra {
+  height: 6px;
+  border-radius: 3px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.assinatura__barra-preenchida {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-primary);
+  transition: width 0.15s ease;
+}
+
+.assinatura__barra-preenchida--ok {
+  background: var(--status-approved-solid);
+}
+
+.assinatura__lateral {
+  flex: 0 0 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 41, 0.05);
+}
+
+.assinatura__lateral-titulo {
+  margin: 0;
+  font-size: 16px;
+  line-height: 23px;
+  font-weight: 600;
+}
+
+.assinatura__detalhes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.assinatura__acao {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.assinatura__aceite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.assinatura__aceite input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+}
+
+.assinatura__aceite--desabilitado {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.assinatura__nota {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: #6b7280;
+}
+
+/* Modal de confirmação */
+.assinatura__resumo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+/* Celular (Figma "#15 — Celular"): uma coluna e a ação fixa no pé da tela */
+@media (max-width: 900px) {
+  .assinatura__topo {
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .assinatura__topo-divisor {
+    display: none;
+  }
+
+  .assinatura__topo-titulo {
+    font-size: 13px;
+  }
+
+  .assinatura__conteudo,
+  .assinatura__conteudo--larga {
+    padding: 16px 16px 0;
+  }
+
+  .assinatura__cartao {
+    padding: 20px;
+  }
+
+  .otp {
+    gap: 6px;
+  }
+
+  .otp__digito {
+    width: 44px;
+    height: 52px;
+  }
+
+  .assinatura__leitura {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .assinatura__pdf {
+    flex: none;
+    height: calc(100svh - 72px - 260px);
+    min-height: 320px;
+  }
+
+  .assinatura__lateral {
+    position: sticky;
+    bottom: 0;
+    flex: none;
+    margin: 0 -16px;
+    padding: 12px 16px 16px;
+    gap: 0;
+    border-radius: 12px 12px 0 0;
+    border-width: 1px 0 0;
+    background: #fff;
+  }
+
+  .assinatura__lateral-titulo,
+  .assinatura__detalhes {
+    display: none;
+  }
+
+  .assinatura__acao {
+    padding-top: 0;
+    border-top: none;
+    gap: 12px;
+  }
+
+  .assinatura__botao {
+    height: 44px;
+  }
+}

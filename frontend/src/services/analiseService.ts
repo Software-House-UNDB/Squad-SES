@@ -30,7 +30,12 @@ import {
   type TceDoProcesso,
   type TipoComentario,
 } from '../pages/AnaliseProcesso/analise.ts';
-import { numeroDoProcesso, type StatusProcesso } from '../domain/processo.ts';
+import {
+  numeroDoProcesso,
+  STATUS_PROCESSO_LABEL,
+  type StatusProcesso,
+} from '../domain/processo.ts';
+import { formatarDataCSV, gerarCSV, baixarCSV, hojeEmSaoPaulo } from '../lib/csv.ts';
 import { ArquivoRepetidoError, enviarDocumento, type TipoEnvio } from './uploadService.ts';
 
 export class ProcessoNaoEncontradoError extends Error {
@@ -111,7 +116,10 @@ export const rotuloDoTipo = (tipo: string) => ROTULO_TIPO[tipo] ?? tipo;
 function traduzirErro(e: unknown): never {
   if (axios.isAxiosError(e) && e.response) {
     const { status, data } = e.response;
-    const corpo = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+    const corpo = (typeof data === 'object' && data !== null ? data : {}) as Record<
+      string,
+      unknown
+    >;
     const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
     const mensagem = texto(corpo.motivo) ?? texto(corpo.message) ?? 'operação recusada';
     if (status === 404) throw new ProcessoNaoEncontradoError();
@@ -222,7 +230,8 @@ export function montarProcesso(
     else if (novaVersao) decisao = 'pendente';
     else if (STATUS_DECIDIDOS.includes(p.status)) decisao = 'aprovado';
     else if (aprovadosNaSessao.has(d.id)) decisao = 'aprovado';
-    else if (ultimaDevolucao !== null && Date.parse(d.criadoEm) < ultimaDevolucao) decisao = 'aprovado';
+    else if (ultimaDevolucao !== null && Date.parse(d.criadoEm) < ultimaDevolucao)
+      decisao = 'aprovado';
 
     return {
       id: d.id,
@@ -237,29 +246,25 @@ export function montarProcesso(
       hashSha256: d.hashSha256,
       versao: 1,
       decisao,
-      comentarios: daqui.map(
-        (c): Comentario => ({
-          id: c.id,
-          autor: c.autor.nome,
-          tipo: c.tipo,
-          texto: c.texto,
-          criadoEm: c.criadoEm,
-        }),
-      ),
+      comentarios: daqui.map((c): Comentario => ({
+        id: c.id,
+        autor: c.autor.nome,
+        tipo: c.tipo,
+        texto: c.texto,
+        criadoEm: c.criadoEm,
+      })),
     };
   });
 
   const tces = documentos
     .filter((d) => d.tipo === 'termo_compromisso' && d.enviadoPorId !== p.criadoPorId)
-    .map(
-      (d): TceDoProcesso => ({
-        id: d.id,
-        estagiarioId: d.estagiarioId,
-        estagiario: (d.estagiarioId && nomeDoEstagiario.get(d.estagiarioId)) || '—',
-        nomeArquivo: d.nomeArquivo,
-        criadoEm: d.criadoEm,
-      }),
-    );
+    .map((d): TceDoProcesso => ({
+      id: d.id,
+      estagiarioId: d.estagiarioId,
+      estagiario: (d.estagiarioId && nomeDoEstagiario.get(d.estagiarioId)) || '—',
+      nomeArquivo: d.nomeArquivo,
+      criadoEm: d.criadoEm,
+    }));
 
   return {
     id: p.id,
@@ -383,7 +388,9 @@ export async function concluirAnalise(
   if (resultado === 'aprovado') {
     await chamar(() => api.post(`/processos/${id}/aprovar`));
   } else {
-    await chamar(() => api.post(`/processos/${id}/pendencia`, { motivo: motivoDaDevolucao(atual.documentos) }));
+    await chamar(() =>
+      api.post(`/processos/${id}/pendencia`, { motivo: motivoDaDevolucao(atual.documentos) }),
+    );
   }
   return buscarProcessoParaAnalise(id);
 }
@@ -426,7 +433,11 @@ export async function listarProcessos(filtro: {
 }): Promise<ListaApi> {
   const dados = await chamar(() =>
     api.get<ListaApi>('/processos', {
-      params: { pagina: filtro.pagina ?? 1, limite: filtro.limite ?? 20, ...(filtro.status ? { status: filtro.status } : {}) },
+      params: {
+        pagina: filtro.pagina ?? 1,
+        limite: filtro.limite ?? 20,
+        ...(filtro.status ? { status: filtro.status } : {}),
+      },
     }),
   );
   // Resposta fora do formato (proxy, versão antiga da API): vira erro de carga, não tela quebrada.
@@ -434,6 +445,51 @@ export async function listarProcessos(filtro: {
     throw new Error('resposta inesperada de GET /processos');
   }
   return dados;
+}
+
+const LIMITE_EXPORT = 100;
+
+const CABECALHO_CSV = [
+  'Número',
+  'Status',
+  'IES / Autor',
+  'Criado em',
+  'Enviado em',
+  'Última atualização',
+  'Estagiários',
+];
+
+function linhaDoProcesso(p: ProcessoListadoApi): string[] {
+  return [
+    numeroDoProcesso(p.id),
+    STATUS_PROCESSO_LABEL[p.status] ?? p.status,
+    p.criadoPor?.nome ?? '',
+    formatarDataCSV(p.criadoEm),
+    formatarDataCSV(p.enviadoEm),
+    formatarDataCSV(p.atualizadoEm),
+    String(p._count.estagiarios),
+  ];
+}
+
+/**
+ * Busca TODOS os processos que atendem ao filtro (percorrendo as páginas da API)
+ * e gera o CSV. O nome do arquivo é processos-AAAA-MM-DD.csv.
+ */
+export async function exportarProcessosCSV(filtro: { status?: StatusProcesso }): Promise<void> {
+  const todos: ProcessoListadoApi[] = [];
+  let pagina = 1;
+  let total = Infinity;
+  while (todos.length < total) {
+    const dados = await listarProcessos({ ...filtro, pagina, limite: LIMITE_EXPORT });
+    total = dados.total;
+    todos.push(...dados.itens);
+    pagina++;
+    if (dados.itens.length === 0) break;
+  }
+  const linhas = todos.map(linhaDoProcesso);
+  const conteudo = gerarCSV(CABECALHO_CSV, linhas);
+  const hoje = hojeEmSaoPaulo();
+  baixarCSV(conteudo, `processos-${hoje}.csv`);
 }
 
 /** Visão do representante: os processos da instituição, com os devolvidos primeiro. */
@@ -469,7 +525,11 @@ export async function listarMeusProcessos(): Promise<ResumoProcesso[]> {
  * depois remove o antigo, para uma falha no meio nunca deixar o processo sem o documento. A
  * pendência antiga fica no histórico do processo.
  */
-export async function substituirDocumento(id: string, docId: string, arquivo: File): Promise<ProcessoAnalise> {
+export async function substituirDocumento(
+  id: string,
+  docId: string,
+  arquivo: File,
+): Promise<ProcessoAnalise> {
   const atual = await buscarProcessoParaAnalise(id);
   const alvo = atual.documentos.find((d) => d.id === docId);
   if (!alvo) throw new TransicaoInvalidaError('documento não pertence ao processo');

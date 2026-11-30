@@ -7,6 +7,9 @@ export type TokenPayload = {
   // Instituição do usuário (escopo ABAC). Opcional: tokens emitidos antes desta mudança não a trazem,
   // e aí o representante não enxerga nada até renovar o token (falha fechada).
   instituicao?: string | null;
+  // Senha provisória ou termo de uso pendente. Com EXIGIR_PRIMEIRO_ACESSO=true, o
+  // JwtAuthGuard só libera as rotas @LiberadoNoPrimeiroAcesso().
+  primeiroAcesso?: boolean;
 };
 
 export type Tokens = {
