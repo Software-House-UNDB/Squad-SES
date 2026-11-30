@@ -162,6 +162,10 @@ describe('PdfViewer', () => {
     });
 
     it('mostra "Página X de N" e o cabeçalho quando pedido', async () => {
+      // Mesma corrida do teste de progresso: com altura 0 no jsdom, o frame agendado depois de
+      // desenhar acha que já está no fim e pula direto para "Página 3 de 3".
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+      onTestFinished(() => raf.mockRestore());
       getDocument.mockReturnValue(pdfFalso(3));
       render(
         <PdfViewer
