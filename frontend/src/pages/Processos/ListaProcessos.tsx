@@ -2,7 +2,11 @@ import { useCallback, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, FolderOpen, LoaderCircle } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader.tsx';
-import { STATUS_PROCESSO, STATUS_PROCESSO_LABEL, type StatusProcesso } from '../../domain/processo.ts';
+import {
+  STATUS_PROCESSO,
+  STATUS_PROCESSO_LABEL,
+  type StatusProcesso,
+} from '../../domain/processo.ts';
 import { exportarProcessosCSV, listarProcessos } from '../../services/analiseService.ts';
 import ProcessosTable from './ProcessosTable.tsx';
 import '../AnaliseProcesso/analiseProcesso.css';
@@ -94,12 +98,17 @@ export default function ListaProcessos() {
 
         {consulta.isPending ? (
           <p className="ap-estado" role="status">
-            <LoaderCircle size={18} className="ap-giro" aria-hidden="true" /> Carregando os processos…
+            <LoaderCircle size={18} className="ap-giro" aria-hidden="true" /> Carregando os
+            processos…
           </p>
         ) : !dados ? (
           <section className="ap-estado ap-estado--erro" role="alert">
             <p>Não foi possível carregar os processos. Confira a conexão e tente de novo.</p>
-            <button type="button" className="ap-btn ap-btn--secondary" onClick={() => void consulta.refetch()}>
+            <button
+              type="button"
+              className="ap-btn ap-btn--secondary"
+              onClick={() => void consulta.refetch()}
+            >
               Tentar de novo
             </button>
           </section>

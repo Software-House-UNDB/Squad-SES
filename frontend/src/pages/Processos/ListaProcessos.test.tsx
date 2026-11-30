@@ -48,13 +48,19 @@ describe('ListaProcessos (painel da coordenação)', () => {
     await screen.findByRole('table');
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'pendencia');
     expect(await screen.findByText('1 processo')).toBeInTheDocument();
-    expect(vi.mocked(servico.listarProcessos)).toHaveBeenLastCalledWith({ status: 'pendencia', pagina: 1, limite: 20 });
+    expect(vi.mocked(servico.listarProcessos)).toHaveBeenLastCalledWith({
+      status: 'pendencia',
+      pagina: 1,
+      limite: 20,
+    });
   });
 
   it('o filtro não oferece rascunho (a coordenação não vê rascunhos)', async () => {
     abrir();
     await screen.findByRole('table');
-    expect(within(screen.getByLabelText('Status')).queryByRole('option', { name: 'Rascunho' })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Status')).queryByRole('option', { name: 'Rascunho' }),
+    ).not.toBeInTheDocument();
   });
 
   it('abrir leva à análise do processo', async () => {
@@ -66,7 +72,9 @@ describe('ListaProcessos (painel da coordenação)', () => {
   it('falha na carga mostra erro e permite tentar de novo', async () => {
     vi.mocked(servico.listarProcessos).mockRejectedValueOnce(new Error('rede'));
     abrir();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os processos');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar os processos',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('table')).toBeInTheDocument();
   });
@@ -81,7 +89,12 @@ describe('ListaProcessos (painel da coordenação)', () => {
   });
 
   it('botão Exportar CSV fica desabilitado enquanto a lista está vazia', async () => {
-    vi.mocked(servico.listarProcessos).mockResolvedValue({ itens: [], total: 0, pagina: 1, limite: 20 });
+    vi.mocked(servico.listarProcessos).mockResolvedValue({
+      itens: [],
+      total: 0,
+      pagina: 1,
+      limite: 20,
+    });
     abrir();
     // Espera pelo texto "Nenhum processo" que indica a carga terminou
     await screen.findByText('Nenhum processo encontrado.');
