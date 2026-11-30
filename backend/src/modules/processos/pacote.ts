@@ -16,6 +16,31 @@ export type EstagiarioDoPacote = { id: string; nome: string; menorIdade: boolean
 export type DocumentoDoPacote = { tipo: TipoDocumento; estagiarioId: string | null };
 export type PendenciaPacote = { campo: string; motivo: string; estagiarioId?: string };
 
+// Dados que a ida para assinatura (criarSignatarios) exige: cobrados já no
+// "enviar", para o processo não ser aprovado e travar só no /iniciar.
+export function pendenciasSignatarios(
+  processo: { supervisorNome: string | null; supervisorEmail: string | null },
+  estagiarios: { id: string; nome: string; email: string | null }[],
+): PendenciaPacote[] {
+  const pendencias: PendenciaPacote[] = [];
+  if (!processo.supervisorNome?.trim()) {
+    pendencias.push({ campo: 'supervisorNome', motivo: 'nome do supervisor não informado' });
+  }
+  if (!processo.supervisorEmail?.trim()) {
+    pendencias.push({ campo: 'supervisorEmail', motivo: 'e-mail do supervisor não informado' });
+  }
+  for (const { id, nome, email } of estagiarios) {
+    if (!email?.trim()) {
+      pendencias.push({
+        campo: 'email',
+        motivo: `${nome}: e-mail não informado`,
+        estagiarioId: id,
+      });
+    }
+  }
+  return pendencias;
+}
+
 export function pendenciasPacote(
   estagiarios: EstagiarioDoPacote[],
   documentos: DocumentoDoPacote[],

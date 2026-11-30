@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TipoDocumento } from '../../generated/prisma/enums.js';
-import { pendenciasPacote, type DocumentoDoPacote } from './pacote.js';
+import { pendenciasPacote, pendenciasSignatarios, type DocumentoDoPacote } from './pacote.js';
 
 const ANA = { id: 'e1', nome: 'Ana Souza', menorIdade: false };
 const BIA = { id: 'e2', nome: 'Bia Lima', menorIdade: true };
@@ -82,6 +82,29 @@ describe('pendenciasPacote (RF-08)', () => {
       'documento_pessoal',
       'identidade_responsavel',
       'declaracao',
+    ]);
+  });
+});
+
+describe('pendenciasSignatarios', () => {
+  const SUPERVISOR = { supervisorNome: 'Maria Souza', supervisorEmail: 'maria@saude.ma.gov.br' };
+  const COM_EMAIL = { id: 'e1', nome: 'Ana Souza', email: 'ana@undb.edu.br' };
+
+  it('supervisor e e-mails preenchidos: sem pendências', () => {
+    expect(pendenciasSignatarios(SUPERVISOR, [COM_EMAIL])).toEqual([]);
+  });
+
+  it('cobra nome e e-mail do supervisor (vazio ou só espaços)', () => {
+    expect(
+      pendenciasSignatarios({ supervisorNome: null, supervisorEmail: '   ' }, [COM_EMAIL]).map(
+        (p) => p.campo,
+      ),
+    ).toEqual(['supervisorNome', 'supervisorEmail']);
+  });
+
+  it('cobra o e-mail de cada estagiário, com o nome no motivo', () => {
+    expect(pendenciasSignatarios(SUPERVISOR, [{ ...COM_EMAIL, email: null }])).toEqual([
+      { campo: 'email', motivo: 'Ana Souza: e-mail não informado', estagiarioId: 'e1' },
     ]);
   });
 });
