@@ -18,6 +18,10 @@ describe('lista canônica de auditoria.acao', () => {
         'RETORNO_COORDENACAO',
         'TRANSICAO',
         'UPDATE',
+        'TROCA_SENHA',
+        'ACEITE_TERMO',
+        'INATIVACAO',
+        'REATIVACAO',
       ].sort(),
     );
   });

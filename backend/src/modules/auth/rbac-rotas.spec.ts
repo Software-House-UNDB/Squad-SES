@@ -12,6 +12,8 @@ import { ProcessosController } from '../processos/processos.controller.js';
 import { ProcessosService } from '../processos/processos.service.js';
 import { TceController } from '../tce/tce.controller.js';
 import { TceService } from '../tce/tce.service.js';
+import { UsuariosController } from '../usuarios/usuarios.controller.js';
+import { UsuariosService } from '../usuarios/usuarios.service.js';
 
 // RBAC (#53) pela HTTP, com o JwtAuthGuard e o PerfisGuard de verdade e os
 // services falsos: cada rota restrita responde 403 ao outro perfil sem chegar
@@ -38,6 +40,7 @@ const servicos = {
   ),
   estagiarios: falso('importarLote', 'criar', 'listar', 'buscar', 'atualizar', 'remover'),
   tce: falso('gerar'),
+  usuarios: falso('listar', 'inativar', 'reativar'),
   assinaturas: falso(
     'assinarLogado',
     'listarPorProcesso',
@@ -79,6 +82,9 @@ const ROTAS: Rota[] = [
     'reenviarLinksPendentes',
   ],
   ['post', `/assinaturas/signatarios/${ID}/reenviar-link`, COORD, 'assinaturas', 'reenviarLink'],
+  ['get', '/usuarios', COORD, 'usuarios', 'listar'],
+  ['patch', `/usuarios/${ID}/inativar`, COORD, 'usuarios', 'inativar'],
+  ['patch', `/usuarios/${ID}/reativar`, COORD, 'usuarios', 'reativar'],
 ];
 
 let app: INestApplication;
@@ -90,12 +96,19 @@ beforeAll(async () => {
       ConfigModule.forRoot({ ignoreEnvFile: true, load: [() => ({ JWT_ACCESS_SECRET: SEGREDO })] }),
       JwtModule.register({}),
     ],
-    controllers: [ProcessosController, EstagiariosController, TceController, AssinaturasController],
+    controllers: [
+      ProcessosController,
+      EstagiariosController,
+      TceController,
+      AssinaturasController,
+      UsuariosController,
+    ],
     providers: [
       { provide: ProcessosService, useValue: servicos.processos },
       { provide: EstagiariosService, useValue: servicos.estagiarios },
       { provide: TceService, useValue: servicos.tce },
       { provide: AssinaturasService, useValue: servicos.assinaturas },
+      { provide: UsuariosService, useValue: servicos.usuarios },
     ],
   }).compile();
   app = modulo.createNestApplication();

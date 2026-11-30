@@ -11,6 +11,7 @@ import { AuditoriaModule } from './modules/auditoria/auditoria.module.js';
 import { ComentariosModule } from './modules/comentarios/comentarios.module.js';
 import { TceModule } from './modules/tce/tce.module.js';
 import { LembretesModule } from './modules/lembretes/lembretes.module.js';
+import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
@@ -25,6 +26,7 @@ import { HealthController } from './health/health.controller.js';
     AuditoriaModule,
     TceModule,
     LembretesModule,
+    UsuariosModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
