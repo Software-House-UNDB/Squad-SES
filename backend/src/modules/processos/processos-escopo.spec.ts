@@ -2,6 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Perfil, StatusProcesso } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { ProcessosService } from './processos.service.js';
 
 // Escopo institucional (issue #54): representantes veem processos da própria instituição.
@@ -52,7 +53,8 @@ function bancoCom(linhas: Linha[]) {
       typeof operacao === 'function' ? operacao(tx) : Promise.all(operacao as Promise<unknown>[]),
   } as unknown as PrismaService;
   const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() } as unknown as AuditoriaService;
-  return { tx, processo, service: new ProcessosService(prisma, auditoria) };
+  const notificacoes = { notificarStatus: vi.fn() } as unknown as NotificacoesService;
+  return { tx, processo, service: new ProcessosService(prisma, auditoria, notificacoes) };
 }
 
 const processoDe = (

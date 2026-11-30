@@ -5,6 +5,7 @@ import { Perfil, StatusProcesso } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AnalisarProcessoDto, CriarProcessoDto } from './dto/processo.dto.js';
+import type { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { ProcessosService } from './processos.service.js';
 
 const COORDENACAO = { id: 'coord', perfil: Perfil.COORDENACAO_SES };
@@ -28,7 +29,8 @@ function montar(
     $transaction: (operacao: (cliente: typeof tx) => unknown) => operacao(tx),
   } as unknown as PrismaService;
   const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() } as unknown as AuditoriaService;
-  return { tx, auditoria, service: new ProcessosService(prisma, auditoria) };
+  const notificacoes = { notificarStatus: vi.fn() } as unknown as NotificacoesService;
+  return { tx, auditoria, service: new ProcessosService(prisma, auditoria, notificacoes) };
 }
 
 describe('ProcessosService.analisar', () => {

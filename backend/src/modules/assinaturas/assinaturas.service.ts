@@ -26,6 +26,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../../storage/storage.service.js';
 import { calcularSha256 } from '../documentos/arquivo.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { escopoProcesso } from '../auth/escopo-processo.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { urlDoFrontend } from '../../common/frontend-url.js';
@@ -121,6 +122,7 @@ export class AssinaturasService {
     private readonly email: EmailService,
     private readonly config: ConfigService,
     private readonly storage: StorageService,
+    private readonly notificacoes: NotificacoesService,
   ) {}
 
   // Chamado na transição aprovado -> aguardando_assinaturas, dentro da mesma
@@ -632,7 +634,7 @@ export class AssinaturasService {
     const usuarioAuditoria = { id: usuarioId, ip };
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const resultado = await this.prisma.$transaction(async (tx) => {
         // Trava o processo: duas últimas assinaturas simultâneas não podem
         // deixar de ver uma à outra e pular a transição para concluido.
         const [travado] = await tx.$queryRaw<{ status: StatusProcesso }[]>`
@@ -698,6 +700,12 @@ export class AssinaturasService {
           processoConcluido: pendentes === 0,
         };
       });
+      // Depois do commit: o aviso ao representante não desfaz a conclusão
+      // (NotificacoesService nunca lança).
+      if (resultado.processoConcluido) {
+        await this.notificacoes.notificarStatus(processoId, 'concluido');
+      }
+      return resultado;
     } catch (erro) {
       // Duas requisições do mesmo signatário: o índice único barrou a segunda.
       if ((erro as { code?: string }).code === 'P2002') {
