@@ -2,7 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { TipoEstagio } from '../../generated/prisma/enums.js';
 import { RenderizadorPdfService } from './renderizador-pdf.service.js';
 import { lerConfiguracaoTce, montarDadosTce } from './tce-dados.js';
-import { CONFIG_TCE, estagiarioCompleto } from '../../../test/fixtures/tce.js';
+import { CONFIG_TCE, estagiarioCompleto, VALIDACAO_TCE } from '../../../test/fixtures/tce.js';
 
 // Sem Chromium: confere o HTML que vai para o navegador.
 describe('RenderizadorPdfService.montarHtml', () => {
@@ -15,6 +15,7 @@ describe('RenderizadorPdfService.montarHtml', () => {
       estagiarioCompleto(extra),
       lerConfiguracaoTce((nome) => CONFIG_TCE[nome]),
       new Date('2026-11-24T15:00:00Z'),
+      VALIDACAO_TCE,
     );
 
   it('preenche todos os campos do template', async () => {
@@ -27,6 +28,17 @@ describe('RenderizadorPdfService.montarHtml', () => {
     expect(html).toContain('São Luís (MA), 24 de novembro de 2026.');
     expect(html).toMatch(/\( X \) Estágio Obrigatório;/);
     expect(html).toMatch(/\(\s*\) Pós-Graduação;/);
+  });
+
+  it('imprime o link e o código de validação no rodapé de todas as páginas', async () => {
+    const html = (await renderizador.montarHtml(dados())).replace(/\s+/g, ' ');
+
+    expect(html).toContain(
+      'Confira a autenticidade em <a href="https://ses.exemplo/validar/7K3M-9QX2-HV4T">https://ses.exemplo/validar/7K3M-9QX2-HV4T</a> · Código de validação: <strong>7K3M-9QX2-HV4T</strong>',
+    );
+    // Dentro do timbre (position: fixed), que se repete em cada página do PDF.
+    expect(html.indexOf('class="validacao"')).toBeGreaterThan(html.indexOf('class="timbre"'));
+    expect(html.indexOf('class="validacao"')).toBeLessThan(html.indexOf('class="pagina"'));
   });
 
   it('maior de idade: nenhuma menção a responsável', async () => {
