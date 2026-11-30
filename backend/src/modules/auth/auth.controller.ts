@@ -16,6 +16,7 @@ import { LoginDto } from './dto/login.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { TrocarSenhaDto } from './dto/trocar-senha.dto.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { LimiteLoginGuard, LimiteRefreshGuard } from './limite-tentativas.guard.js';
 import { LiberadoNoPrimeiroAcesso } from './primeiro-acesso.js';
 import { UsuarioAtual, type UsuarioAutenticado } from './usuario-atual.decorator.js';
 
@@ -27,12 +28,14 @@ export class AuthController {
   // 200 em vez do 201 padrão do POST: login e refresh não criam nada.
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(LimiteLoginGuard)
   login(@Body() dto: LoginDto, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
     return this.auth.login(dto, { ip, userAgent });
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(LimiteRefreshGuard)
   refresh(@Body() dto: RefreshDto) {
     return this.auth.refresh(dto);
   }

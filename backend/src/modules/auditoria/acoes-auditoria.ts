@@ -18,6 +18,8 @@ export const ACOES_AUDITORIA = [
   'LOGIN',
   // Login recusado (e-mail inexistente ou senha errada); usuario_id fica vazio.
   'LOGIN_FALHA',
+  // Limite de tentativas estourado (#34): uma linha por janela bloqueada, sem usuario_id.
+  'LOGIN_BLOQUEADO',
   // Leitura de dados pessoais de estagiário: uma linha por estagiário exibido.
   'ACESSO',
   // URL assinada de documento gerada (abrir/baixar o PDF), logado ou pelo link de assinatura.
