@@ -37,6 +37,15 @@ function refreshAccessToken(): Promise<string> {
   return refreshing;
 }
 
+function ehSenhaInvalida(error: AxiosError): boolean {
+  const dados = error.response?.data;
+  return (
+    typeof dados === 'object' &&
+    dados !== null &&
+    (dados as { erro?: unknown }).erro === 'senha_invalida'
+  );
+}
+
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
 api.interceptors.response.use(
@@ -46,6 +55,8 @@ api.interceptors.response.use(
     // 401 sem token enviado é o próprio login com credenciais inválidas: não é sessão expirada.
     const wasAuthenticated = Boolean(original?.headers?.Authorization);
     if (error.response?.status !== 401 || !original || !wasAuthenticated) throw error;
+    // Senha errada ao confirmar uma assinatura também volta 401, mas a sessão continua válida.
+    if (ehSenhaInvalida(error)) throw error;
 
     if (!original._retry && getRefreshToken()) {
       original._retry = true;
