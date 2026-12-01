@@ -133,8 +133,18 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                 title={prontos ? undefined : 'Gere os TCEs de todos os estagiários primeiro.'}
                 onClick={() =>
                   void executar(async () => {
-                    onAtualizado(await iniciarAssinaturas(processo.id));
-                    setAviso('Assinaturas iniciadas: os links foram enviados por e-mail.');
+                    const { processo: atualizado, linksComFalha } = await iniciarAssinaturas(
+                      processo.id,
+                    );
+                    onAtualizado(atualizado);
+                    if (linksComFalha > 0) {
+                      setErro({
+                        texto: `Assinaturas iniciadas. Links que não saíram: ${linksComFalha}. Para reenviar, use "Reenviar links pendentes" neste quadro.`,
+                        itens: [],
+                      });
+                    } else {
+                      setAviso('Assinaturas iniciadas: os links foram enviados por e-mail.');
+                    }
                   }, 'Não foi possível iniciar as assinaturas. Tente de novo.')
                 }
               >

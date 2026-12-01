@@ -436,7 +436,10 @@ describe('AssinaturasService.iniciarAssinaturas', () => {
 
     const resultado = await service.iniciarAssinaturas('p1', COORDENACAO);
 
-    expect(resultado).toMatchObject({
+    expect(resultado).toEqual({
+      processoId: 'p1',
+      status: StatusProcesso.aguardando_assinaturas,
+      signatariosCriados: 4,
       enviados: 0,
       falhas: [{ signatarioId: 's1', papel: PapelSignatario.SUPERVISOR }],
     });

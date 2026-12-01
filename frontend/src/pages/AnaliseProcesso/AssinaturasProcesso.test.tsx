@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
+import * as analise from '../../services/analiseService.ts';
 import * as assinaturas from '../../services/assinaturasProcessoService.ts';
 import * as dossie from '../../services/dossieService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
@@ -10,6 +11,10 @@ import AssinaturasProcesso from './AssinaturasProcesso.tsx';
 import type { ProcessoAnalise } from './analise.ts';
 
 vi.mock('../../services/dossieService.ts', () => ({ baixarDossie: vi.fn() }));
+vi.mock('../../services/analiseService.ts', async (original) => {
+  const real = await original<typeof import('../../services/analiseService.ts')>();
+  return { ...real, iniciarAssinaturas: vi.fn() };
+});
 vi.mock('../../services/assinaturasProcessoService.ts', async (original) => {
   const real = await original<typeof import('../../services/assinaturasProcessoService.ts')>();
   return {
@@ -116,4 +121,57 @@ describe('AssinaturasProcesso — Reenviar links pendentes', () => {
       expect(screen.queryByText(/reenviados a quem ainda não assinou/)).not.toBeInTheDocument();
     },
   );
+});
+
+describe('AssinaturasProcesso — Iniciar assinaturas', () => {
+  beforeEach(() => {
+    clearSession();
+    queryClient.clear();
+  });
+
+  async function iniciar(linksComFalha: number) {
+    const atualizado = processo('aguardando_assinaturas');
+    vi.mocked(analise.iniciarAssinaturas).mockResolvedValue({
+      processo: atualizado,
+      linksComFalha,
+    });
+    const onAtualizado = vi.fn();
+    loginAs('COORDENACAO_SES');
+    renderWithProviders(
+      <AssinaturasProcesso
+        processo={{
+          ...processo('aprovado'),
+          tces: [
+            {
+              id: 'tce-1',
+              estagiarioId: 'e1',
+              estagiario: 'Ana Souza',
+              nomeArquivo: 'tce.pdf',
+              criadoEm: '2026-11-02T10:00:00.000Z',
+            },
+          ],
+        }}
+        podeAgir
+        onAtualizado={onAtualizado}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Iniciar assinaturas' }));
+    await waitFor(() => expect(onAtualizado).toHaveBeenCalledWith(atualizado));
+  }
+
+  it('sem falhas, confirma que os links foram enviados', async () => {
+    await iniciar(0);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Assinaturas iniciadas: os links foram enviados por e-mail.',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('com falhas, diz quantos links não saíram e como reenviar', async () => {
+    await iniciar(2);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Links que não saíram: 2. Para reenviar, use "Reenviar links pendentes" neste quadro.',
+    );
+    expect(screen.queryByText(/os links foram enviados/)).not.toBeInTheDocument();
+  });
 });

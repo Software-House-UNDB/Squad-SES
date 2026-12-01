@@ -12,6 +12,7 @@
 // - "Não analisado": o resto.
 import axios from 'axios';
 import { api } from './api.ts';
+import type { EnvioDeLinks } from './assinaturasProcessoService.ts';
 import {
   ordenarResumos,
   podeAprovarProcesso,
@@ -409,10 +410,20 @@ export async function gerarTces(id: string): Promise<ProcessoAnalise> {
   return buscarProcessoParaAnalise(id);
 }
 
-/** aprovado → aguardando_assinaturas: cria os signatários e envia os links (#70). */
-export async function iniciarAssinaturas(id: string): Promise<ProcessoAnalise> {
-  await chamar(() => api.post(`/assinaturas/processos/${id}/iniciar`));
-  return buscarProcessoParaAnalise(id);
+/**
+ * aprovado → aguardando_assinaturas: cria os signatários e envia os links (#70). Um link que não
+ * sai não desfaz a transição: `linksComFalha` diz quantos ficaram para reenviar.
+ */
+export async function iniciarAssinaturas(
+  id: string,
+): Promise<{ processo: ProcessoAnalise; linksComFalha: number }> {
+  const envio = await chamar(() =>
+    api.post<Partial<EnvioDeLinks> | undefined>(`/assinaturas/processos/${id}/iniciar`),
+  );
+  return {
+    processo: await buscarProcessoParaAnalise(id),
+    linksComFalha: envio?.falhas?.length ?? 0,
+  };
 }
 
 // --- Visão do representante ---

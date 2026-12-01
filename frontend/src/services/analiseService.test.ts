@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../auth/session.ts';
 import { loginAs } from '../test-utils.tsx';
+import { api } from './api.ts';
 import { reiniciarServidorFalso, usarServidorFalso } from '../test/servidorFalsoAnalise.ts';
 import {
+  iniciarAssinaturas,
   buscarProcessoParaAnalise,
   concluirAnalise,
   decidirDocumento,
@@ -45,7 +47,8 @@ const pendencia = (documentoId: string | null, criadoEm: string) => ({
   criadoEm,
   autor: { id: SES, nome: 'Coordenação', perfil: 'COORDENACAO_SES' },
 });
-const pdf = (conteudo: string, nome = 'novo.pdf') => new File([conteudo], nome, { type: 'application/pdf' });
+const pdf = (conteudo: string, nome = 'novo.pdf') =>
+  new File([conteudo], nome, { type: 'application/pdf' });
 
 describe('montarProcesso: decisão por documento derivada dos comentários (unitário)', () => {
   it('pendência só vale na rodada atual (depois do último envio)', () => {
@@ -122,7 +125,9 @@ describe('analiseService contra a API (servidor falso)', () => {
 
   it('processo inexistente vira ProcessoNaoEncontradoError', async () => {
     loginAs('COORDENACAO_SES');
-    await expect(buscarProcessoParaAnalise('nao-existe')).rejects.toBeInstanceOf(ProcessoNaoEncontradoError);
+    await expect(buscarProcessoParaAnalise('nao-existe')).rejects.toBeInstanceOf(
+      ProcessoNaoEncontradoError,
+    );
   });
 
   it('transição recusada (409) vira TransicaoInvalidaError', async () => {
@@ -170,9 +175,9 @@ describe('analiseService contra a API (servidor falso)', () => {
     loginAs('COORDENACAO_SES');
     const p = await buscarProcessoParaAnalise('em-analise');
     const apolice = p.documentos.find((d) => d.decisao === 'pendencia')!;
-    await expect(decidirDocumento('em-analise', apolice.id, { decisao: 'aprovado' })).rejects.toBeInstanceOf(
-      TransicaoInvalidaError,
-    );
+    await expect(
+      decidirDocumento('em-analise', apolice.id, { decisao: 'aprovado' }),
+    ).rejects.toBeInstanceOf(TransicaoInvalidaError);
   });
 
   it('lista do painel filtra por status e esconde rascunhos da coordenação', async () => {
@@ -181,6 +186,17 @@ describe('analiseService contra a API (servidor falso)', () => {
     expect(todos.total).toBe(4);
     const pendentes = await listarProcessos({ status: 'pendencia' });
     expect(pendentes.itens.map((p) => p.id)).toEqual(['devolvido']);
+  });
+
+  it('iniciar assinaturas conta os links que a API não conseguiu enviar', async () => {
+    loginAs('COORDENACAO_SES');
+    const post = vi.spyOn(api, 'post').mockResolvedValueOnce({
+      data: { enviados: 4, falhas: [{ signatarioId: 's1', papel: 'SUPERVISOR' }] },
+    });
+    await expect(iniciarAssinaturas('demo')).resolves.toMatchObject({ linksComFalha: 1 });
+    post.mockResolvedValueOnce({ data: { enviados: 5, falhas: [] } });
+    await expect(iniciarAssinaturas('demo')).resolves.toMatchObject({ linksComFalha: 0 });
+    post.mockRestore();
   });
 
   it('meus processos: devolvido primeiro, com a contagem de pendências', async () => {
