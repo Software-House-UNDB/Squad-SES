@@ -76,6 +76,10 @@
 
 /* Correção */
 .mp-voltar {
+  /* Alvo de toque mínimo de 24px (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   align-self: flex-start;
   font-size: 13.5px;
   font-weight: 600;

@@ -99,8 +99,8 @@ export default function MeusProcessos() {
                 : `${devolvidos} processos foram devolvidos pela SES e aguardam a sua correção.`}
             </p>
           )}
-          <div className="mp-tabela-wrap">
-            <table className="mp-tabela">
+          <div className="mp-tabela-wrap ap-tabela-container">
+            <table className="mp-tabela ap-tabela-cartoes">
               <caption className="mp-sr-only">Meus processos</caption>
               <thead>
                 <tr>
@@ -119,18 +119,20 @@ export default function MeusProcessos() {
                   const devolvido = p.status === 'pendencia';
                   return (
                     <tr key={p.id}>
-                      <th scope="row">{p.numero}</th>
-                      <td>
+                      <th scope="row" data-rotulo="Processo">
+                        {p.numero}
+                      </th>
+                      <td data-rotulo="Status">
                         <Badge variant={STATUS_PROCESSO_VARIANT[p.status]}>
                           {STATUS_PROCESSO_LABEL[p.status]}
                         </Badge>
                       </td>
-                      <td>{formatarData(p.enviadoEm)}</td>
-                      <td>
+                      <td data-rotulo="Enviado em">{formatarData(p.enviadoEm)}</td>
+                      <td data-rotulo="Análise">
                         {p.analisados} de {p.totalDocumentos} analisados
                       </td>
-                      <td>{p.pendencias > 0 ? p.pendencias : '—'}</td>
-                      <td className="mp-acao">
+                      <td data-rotulo="Pendências">{p.pendencias > 0 ? p.pendencias : '—'}</td>
+                      <td className="mp-acao ap-tabela-cartoes__acao">
                         <Link
                           to={`/gerenciamento/meus-processos/${p.id}`}
                           className={`ap-btn ap-btn--sm ${devolvido ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
