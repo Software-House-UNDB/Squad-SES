@@ -223,6 +223,16 @@ describe('TceService.gerar', () => {
     expect(renderizador.renderizarTces).not.toHaveBeenCalled();
   });
 
+  it('503 frontend_url_ausente fora de dev/test sem FRONTEND_URL, antes de renderizar', async () => {
+    const { service, renderizador } = montar({ ...CONFIG_TCE, NODE_ENV: 'production' });
+
+    const resposta = await respostaDe(service.gerar('p1', COORDENACAO));
+
+    expect(resposta.status).toBe(503);
+    expect(resposta.corpo).toMatchObject({ erro: 'frontend_url_ausente' });
+    expect(renderizador.renderizarTces).not.toHaveBeenCalled();
+  });
+
   it('400 tce_incompleto com os dados que faltam no lote', async () => {
     const { service, prisma, renderizador } = montar();
     prisma.processo.findUnique.mockResolvedValue({
