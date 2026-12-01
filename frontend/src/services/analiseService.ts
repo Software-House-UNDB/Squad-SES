@@ -571,4 +571,19 @@ export async function reenviarProcesso(id: string): Promise<ProcessoAnalise> {
   return buscarProcessoParaAnalise(id);
 }
 
+/**
+ * Exclui um rascunho (L82-16). A API só apaga processo sem documentos, então eles saem antes. O
+ * status é conferido aqui porque a API deixa remover documento também de processo em pendência. Se
+ * algo falhar no meio, o rascunho continua lá e tentar de novo termina a exclusão.
+ */
+export async function excluirRascunho(id: string): Promise<void> {
+  const { status } = await chamar(() => api.get<ProcessoApi>(`/processos/${id}`));
+  if (status !== 'rascunho') throw new TransicaoInvalidaError();
+  const documentos = await chamar(() => api.get<DocumentoApi[]>(`/processos/${id}/documentos`));
+  for (const d of documentos) {
+    await chamar(() => api.delete(`/processos/${id}/documentos/${d.id}`));
+  }
+  await chamar(() => api.delete(`/processos/${id}`));
+}
+
 export { ArquivoRepetidoError };

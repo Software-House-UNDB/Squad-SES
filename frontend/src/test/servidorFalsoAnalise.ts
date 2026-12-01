@@ -289,6 +289,17 @@ async function rotear(
 
     if (partes.length === 2 && metodo === 'get') return p;
 
+    // DELETE /processos/:id — só rascunho sem documentos.
+    if (partes.length === 2 && metodo === 'delete') {
+      if (perfil !== 'REPRESENTANTE_UNDB') throw new Falha(403, { message: 'perfil' });
+      if (p.status !== 'rascunho')
+        throw new Falha(409, { message: 'Só é possível excluir um rascunho' });
+      if (documentos.some((d) => d.processoId === p.id))
+        throw new Falha(409, { message: 'Processo possui documentos enviados' });
+      delete processos[p.id];
+      return null;
+    }
+
     if (partes.length === 3 && metodo === 'post' && partes[2] in TRANSICOES) {
       const regra = TRANSICOES[partes[2]];
       if (perfil !== regra.perfil) throw new Falha(403, { message: 'perfil' });

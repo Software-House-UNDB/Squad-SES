@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../auth/session.ts';
 import { loginAs } from '../test-utils.tsx';
 import { api } from './api.ts';
-import { reiniciarServidorFalso, usarServidorFalso } from '../test/servidorFalsoAnalise.ts';
+import {
+  reiniciarServidorFalso,
+  tornarRascunho,
+  usarServidorFalso,
+} from '../test/servidorFalsoAnalise.ts';
 import {
   iniciarAssinaturas,
   buscarProcessoParaAnalise,
   concluirAnalise,
   decidirDocumento,
+  excluirRascunho,
   iniciarAnalise,
   listarMeusProcessos,
   listarProcessos,
@@ -211,5 +216,40 @@ describe('analiseService contra a API (servidor falso)', () => {
     expect(lista[0]).toMatchObject({ id: 'devolvido', pendencias: 2, totalDocumentos: 7 });
     // Em análise a pendência ainda é provisória: o representante não a vê.
     expect(lista.find((r) => r.id === 'em-analise')?.pendencias).toBe(0);
+  });
+});
+
+describe('excluirRascunho (L82-16)', () => {
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+    loginAs('REPRESENTANTE_UNDB');
+  });
+
+  it('remove os documentos e depois o processo', async () => {
+    tornarRascunho('demo');
+    const apagar = vi.spyOn(api, 'delete');
+
+    await excluirRascunho('demo');
+
+    const rotas = apagar.mock.calls.map(([url]) => url);
+    expect(rotas).toHaveLength(8);
+    expect(rotas.slice(0, -1).every((r) => r.startsWith('/processos/demo/documentos/'))).toBe(true);
+    expect(rotas.at(-1)).toBe('/processos/demo');
+    await expect(buscarProcessoParaAnalise('demo')).rejects.toBeInstanceOf(
+      ProcessoNaoEncontradoError,
+    );
+    apagar.mockRestore();
+  });
+
+  // A API deixa o representante remover documento de processo em pendência: nada pode sair.
+  it.each(['devolvido', 'demo', 'aprovado'])('recusa o processo %s sem apagar nada', async (id) => {
+    const apagar = vi.spyOn(api, 'delete');
+
+    await expect(excluirRascunho(id)).rejects.toBeInstanceOf(TransicaoInvalidaError);
+
+    expect(apagar).not.toHaveBeenCalled();
+    apagar.mockRestore();
   });
 });

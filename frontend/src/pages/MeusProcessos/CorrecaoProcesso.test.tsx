@@ -13,6 +13,7 @@ import {
   usarServidorFalso,
 } from '../../test/servidorFalsoAnalise.ts';
 import CorrecaoProcesso from './CorrecaoProcesso.tsx';
+import MeusProcessos from './MeusProcessos.tsx';
 
 vi.mock('../../services/retornoService.ts', () => ({
   listarDocumentos: vi.fn().mockResolvedValue([]),
@@ -26,6 +27,7 @@ vi.mock('../../services/analiseService.ts', async (original) => {
     buscarProcessoParaAnalise: vi.fn(real.buscarProcessoParaAnalise),
     substituirDocumento: vi.fn(real.substituirDocumento),
     reenviarProcesso: vi.fn(real.reenviarProcesso),
+    excluirRascunho: vi.fn(real.excluirRascunho),
   };
 });
 
@@ -61,6 +63,7 @@ describe('CorrecaoProcesso', () => {
     vi.mocked(servico.buscarProcessoParaAnalise).mockClear();
     vi.mocked(servico.substituirDocumento).mockClear();
     vi.mocked(servico.reenviarProcesso).mockClear();
+    vi.mocked(servico.excluirRascunho).mockClear();
   });
 
   it('rascunho mostra a data de criação, não de envio', async () => {
@@ -69,6 +72,61 @@ describe('CorrecaoProcesso', () => {
     expect(await screen.findByText(/rascunho criado em 01\/10\/2026/)).toBeInTheDocument();
     expect(screen.queryByText(/enviado em/)).not.toBeInTheDocument();
   });
+
+  describe('excluir rascunho (L82-16)', () => {
+    const abrirRascunho = async () => {
+      tornarRascunho('demo');
+      loginAs('REPRESENTANTE_UNDB');
+      renderWithProviders(
+        <Routes>
+          <Route path="/gerenciamento/meus-processos/:id" element={<CorrecaoProcesso />} />
+          <Route path="/gerenciamento/meus-processos" element={<MeusProcessos />} />
+        </Routes>,
+        '/gerenciamento/meus-processos/demo',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: 'Excluir rascunho' }));
+      return screen.getByRole('dialog', { name: 'Excluir rascunho' });
+    };
+
+    it('pede confirmação; cancelar não exclui nada', async () => {
+      const dialogo = await abrirRascunho();
+      expect(dialogo).toHaveTextContent('não pode ser desfeita');
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(servico.excluirRascunho).not.toHaveBeenCalled();
+    });
+
+    it('confirmado, exclui e volta para Meus processos com o aviso', async () => {
+      const dialogo = await abrirRascunho();
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar exclusão' }));
+
+      const tabela = await screen.findByRole('table', { name: 'Meus processos' });
+      expect(within(tabela).queryByRole('rowheader', { name: 'DEMO' })).not.toBeInTheDocument();
+      expect(screen.getByText('O processo DEMO foi excluído.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Fechar notificação' }));
+      expect(screen.queryByText('Rascunho excluído')).not.toBeInTheDocument();
+    });
+
+    it('falha mantém a tela, avisa e permite tentar de novo', async () => {
+      vi.mocked(servico.excluirRascunho).mockRejectedValueOnce(new Error('rede'));
+      const dialogo = await abrirRascunho();
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar exclusão' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Não foi possível excluir o rascunho.',
+      );
+      expect(botao('Excluir rascunho')).toBeEnabled();
+    });
+  });
+
+  it.each(['demo', 'devolvido', 'aprovado'])(
+    'processo %s (já enviado) não tem exclusão',
+    async (id) => {
+      abrir(id);
+      await screen.findByRole('region', { name: 'Resumo do processo' });
+      expect(screen.queryByRole('button', { name: 'Excluir rascunho' })).not.toBeInTheDocument();
+    },
+  );
 
   it('mostra o motivo da pendência só nos documentos devolvidos e trava o reenvio', async () => {
     const { container } = abrir('devolvido');
