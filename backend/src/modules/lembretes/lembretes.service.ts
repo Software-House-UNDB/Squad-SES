@@ -94,7 +94,7 @@ export class LembretesService {
         linkEnviadoEm: true,
         tokenExpiraEm: true,
         otpExpiraEm: true,
-        documento: { select: { processoId: true } },
+        documento: { select: { processoId: true, estagiario: { select: { nome: true } } } },
       },
       orderBy: { criadoEm: 'asc' },
     });
