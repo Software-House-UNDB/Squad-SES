@@ -90,6 +90,22 @@ describe('fluxo de login (API real)', () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it('com o limite de tentativas estourado (429), mostra a mensagem do servidor e segue na tela', async () => {
+    const mensagem = 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+    fakeServer(() => ({
+      status: 429,
+      data: { statusCode: 429, message: mensagem, erro: 'muitas_tentativas' },
+    }));
+    renderApp('/login');
+
+    await preencherEEnviar();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(mensagem);
+    expect(heading('Entrar')).toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled());
+  });
+
   it('avisa quando o servidor está fora do ar e permite tentar de novo', async () => {
     fakeServer(() => 'network-error');
     renderApp('/login');

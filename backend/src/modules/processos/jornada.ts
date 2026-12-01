@@ -1,3 +1,5 @@
+import { BadRequestException, HttpStatus } from '@nestjs/common';
+
 // Teto legal da jornada do estágio (Lei 11.788/2008, art. 10, II; issue #79):
 // até 6 horas diárias e 30 horas semanais no ensino superior. A exceção de
 // 40 h semanais do §1º fica fora do MVP.
@@ -65,4 +67,16 @@ export function problemasJornada({
     }
   }
   return problemas;
+}
+
+// 400 do PATCH do estagiário com código estável, para a tela decidir pelo `erro`
+// e não pelo texto: passou do teto (diária ou semanal) ou não cabe no horário.
+export function jornadaInvalida({ regra, motivo }: ProblemaJornada) {
+  return new BadRequestException({
+    statusCode: HttpStatus.BAD_REQUEST,
+    error: 'Bad Request',
+    message: motivo,
+    erro: regra === 'horario' ? 'jornada_fora_do_horario' : 'jornada_acima_do_limite',
+    regra,
+  });
 }

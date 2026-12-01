@@ -107,7 +107,10 @@ export class AuthService {
 
   async refresh(dto: RefreshDto): Promise<Tokens> {
     const payload = await this.jwt
-      .verifyAsync<TokenPayload>(dto.refreshToken, { secret: this.refreshSecret })
+      .verifyAsync<TokenPayload>(dto.refreshToken, {
+        secret: this.refreshSecret,
+        algorithms: ['HS256'],
+      })
       .catch(() => {
         throw new UnauthorizedException(SESSAO_EXPIRADA);
       });
@@ -260,8 +263,16 @@ export class AuthService {
   // um refresh token não serve para acessar rotas, e um access token não serve para renovar.
   private async gerarTokens(payload: TokenPayload): Promise<Tokens> {
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwt.signAsync(payload, { secret: this.accessSecret, expiresIn: this.accessValidade }),
-      this.jwt.signAsync(payload, { secret: this.refreshSecret, expiresIn: this.refreshValidade }),
+      this.jwt.signAsync(payload, {
+        secret: this.accessSecret,
+        expiresIn: this.accessValidade,
+        algorithm: 'HS256',
+      }),
+      this.jwt.signAsync(payload, {
+        secret: this.refreshSecret,
+        expiresIn: this.refreshValidade,
+        algorithm: 'HS256',
+      }),
     ]);
     return { accessToken, refreshToken };
   }

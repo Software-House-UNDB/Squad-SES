@@ -720,6 +720,20 @@ describe('AssinaturasService.reenviarLink', () => {
   });
 });
 
+describe('AssinaturasService.reenviarLink sem FRONTEND_URL', () => {
+  it('fora de dev/test responde 503 e mantém o link que já vale', async () => {
+    const { FRONTEND_URL: _semFront, ...semFront } = CONFIG;
+    const { service, prisma, email } = montar({ ...semFront, NODE_ENV: 'production' });
+    prisma.signatario.findFirst.mockResolvedValue(signatarioDoLink());
+
+    await expect(service.reenviarLink('s1', COORDENACAO)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(prisma.signatario.update).not.toHaveBeenCalled();
+    expect(email.enviar).not.toHaveBeenCalled();
+  });
+});
+
 describe('AssinaturasService.consultarLink', () => {
   it('procura pelo hash do token e mascara o e-mail', async () => {
     const { service, prisma } = montar();

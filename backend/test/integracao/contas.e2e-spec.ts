@@ -112,6 +112,21 @@ describe('primeiro acesso: senha provisória e termo de uso', () => {
   });
 });
 
+describe('limite de tentativas no login (#34)', () => {
+  it('depois de 5 erros responde 429 e audita o bloqueio uma vez', async () => {
+    const email = `limite-${Date.now()}@integracao.teste`;
+    for (let i = 0; i < 5; i++) await login(email, 'errada').expect(401);
+
+    const bloqueada = await login(email, 'errada').expect(429);
+    await login(email, 'errada').expect(429);
+
+    expect(bloqueada.body).toMatchObject({ erro: 'muitas_tentativas' });
+    const trilha = await prisma.auditoria.findMany({ where: { entidadeId: email } });
+    expect(trilha.filter((linha) => linha.acao === 'LOGIN_FALHA')).toHaveLength(5);
+    expect(trilha.filter((linha) => linha.acao === 'LOGIN_BLOQUEADO')).toHaveLength(1);
+  });
+});
+
 describe('contas: listar, desativar e reativar (coordenação SES)', () => {
   it('conta desativada não entra nem renova a sessão; reativada volta a entrar', async () => {
     const coordenacao = await coordenacaoLiberada();

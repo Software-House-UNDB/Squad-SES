@@ -15,6 +15,7 @@ import {
   TransicaoInvalidaError,
 } from '../../services/analiseService.ts';
 import { ArquivoRepetidoError } from '../../services/processoService.ts';
+import { ArquivoRecusadoError } from '../../services/uploadService.ts';
 import {
   agruparDocumentos,
   documentosComPendencia,
@@ -118,7 +119,11 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
         {cabecalho}
         <section className="ap-card ap-estado ap-estado--erro" role="alert">
           <p>{naoExiste ? 'Processo não encontrado.' : MSG_ERRO_CARGA}</p>
-          <button type="button" className="ap-btn ap-btn--secondary" onClick={() => consulta.refetch()}>
+          <button
+            type="button"
+            className="ap-btn ap-btn--secondary"
+            onClick={() => consulta.refetch()}
+          >
             Tentar de novo
           </button>
           <Link to="/gerenciamento/meus-processos" className="mp-voltar">
@@ -142,6 +147,7 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
 
   function mensagemDe(e: unknown, padrao: string) {
     if (e instanceof ArquivoRepetidoError) return MSG_ARQUIVO_REPETIDO;
+    if (e instanceof ArquivoRecusadoError) return `O servidor recusou o arquivo: ${e.motivo}`;
     if (e instanceof TransicaoInvalidaError) return MSG_STATUS_MUDOU;
     return padrao;
   }
@@ -215,7 +221,9 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
         <section className="ap-card ap-resumo" aria-label="Resumo do processo">
           <div className="ap-resumo__info">
             <div className="ap-resumo__linha">
-              <Badge variant={STATUS_PROCESSO_VARIANT[status]}>{STATUS_PROCESSO_LABEL[status]}</Badge>
+              <Badge variant={STATUS_PROCESSO_VARIANT[status]}>
+                {STATUS_PROCESSO_LABEL[status]}
+              </Badge>
               <span className="ap-resumo__meta">
                 {processo.instituicao} · {processo.estagiarios} estagiário(s) · enviado em{' '}
                 {formatarData(processo.enviadoEm)}
@@ -282,7 +290,11 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
           onClose={() => setConfirmando(false)}
           footer={
             <>
-              <button type="button" className="ap-btn ap-btn--ghost" onClick={() => setConfirmando(false)}>
+              <button
+                type="button"
+                className="ap-btn ap-btn--ghost"
+                onClick={() => setConfirmando(false)}
+              >
                 Cancelar
               </button>
               <button type="button" className="ap-btn ap-btn--primary" onClick={reenviar}>

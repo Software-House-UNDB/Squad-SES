@@ -762,6 +762,8 @@ export class AssinaturasService {
   ): Promise<Date> {
     const { token, hash } = gerarToken();
     const expiraEm = new Date(Date.now() + LINK_VALIDADE_MS);
+    // Antes do UPDATE: sem FRONTEND_URL (503) o link que já vale não é trocado.
+    const url = this.urlDoLink(token);
     await this.prisma.signatario.update({
       where: { id: signatario.id },
       data: {
@@ -777,7 +779,7 @@ export class AssinaturasService {
       ...conteudo({
         nome: signatario.nome,
         papel: signatario.papel,
-        url: this.urlDoLink(token),
+        url,
         expiraEm,
       }),
     });
@@ -793,7 +795,7 @@ export class AssinaturasService {
   }
 
   private urlDoFrontend(): string {
-    return urlDoFrontend(this.config.get<string>('FRONTEND_URL'));
+    return urlDoFrontend(this.config);
   }
 
   // O diretor da ESP-MA é sempre a mesma pessoa: vem da configuração.

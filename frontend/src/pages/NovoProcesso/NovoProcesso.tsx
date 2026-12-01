@@ -242,8 +242,8 @@ export default function NovoProcesso() {
           </span>
           <h2 className="np-sucesso__titulo">Processo enviado</h2>
           <p className="np-sucesso__texto">
-            O status agora é <Badge variant="pending">Enviado</Badge>. A coordenação da SES foi
-            avisada por e-mail e vai começar a análise.
+            O status agora é <Badge variant="pending">Enviado</Badge>. O processo já aparece no
+            painel da coordenação da SES para análise.
           </p>
           <p className="np-sucesso__texto np-sucesso__texto--suave">
             {estagiarios.length} estagiário(s) · {todos.length} documento(s) no pacote. O TCE será

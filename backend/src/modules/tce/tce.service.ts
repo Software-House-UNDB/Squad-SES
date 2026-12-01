@@ -68,7 +68,7 @@ export class TceService {
 
     // O código de validação (RF-17) nasce aqui, e não no /iniciar, porque vai
     // impresso no PDF: depois da geração o arquivo (e o hash) não mudam mais.
-    const frontend = urlDoFrontend(this.config.get<string>('FRONTEND_URL'));
+    const frontend = urlDoFrontend(this.config);
     const codigos = processo.estagiarios.map(() => gerarCodigoValidacao());
 
     // A renderização e o upload ficam fora da transação: levam segundos.
