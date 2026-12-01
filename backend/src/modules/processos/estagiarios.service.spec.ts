@@ -147,9 +147,13 @@ describe('EstagiariosService.atualizar: teto da jornada (#79)', () => {
       .catch((e: unknown) => e);
 
     expect(erro).toBeInstanceOf(BadRequestException);
-    expect((erro as BadRequestException).message).toBe(
-      'jornada acima do limite legal de 30 horas semanais (36 h)',
-    );
+    expect((erro as BadRequestException).getResponse()).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: 'jornada acima do limite legal de 30 horas semanais (36 h)',
+      erro: 'jornada_acima_do_limite',
+      regra: 'semanal',
+    });
     expect(tx.estagiario.update).not.toHaveBeenCalled();
   });
 
