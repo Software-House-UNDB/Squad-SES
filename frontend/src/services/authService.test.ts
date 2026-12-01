@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer } from '../test-utils.tsx';
-import { DEMO_USER, DEMO_USER_IES, isAuthMock, login } from './authService.ts';
+import { DEMO_USER, DEMO_USER_IES, isAuthMock, login, logout } from './authService.ts';
 
 // Unitário (caixa branca): os dois caminhos do login, API real e demonstração.
 describe('authService.login', () => {
@@ -75,5 +75,32 @@ describe('authService.login', () => {
       await login({ email: DEMO_USER.email, senha: DEMO_USER.senha });
       expect(servidor).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('authService.logout', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('faz POST /auth/logout com o refresh token', async () => {
+    const recebido: Array<{ url?: string; body: unknown }> = [];
+    fakeServer((config) => {
+      recebido.push({ url: config.url, body: JSON.parse(config.data) });
+      return { status: 204 };
+    });
+
+    await logout('r1');
+
+    expect(recebido).toEqual([{ url: '/auth/logout', body: { refreshToken: 'r1' } }]);
+  });
+
+  it('sem refresh token ou no modo demonstração, não chama o servidor', async () => {
+    const servidor = vi.fn(() => ({ status: 204 }));
+    fakeServer(servidor);
+
+    await logout(null);
+    vi.stubEnv('VITE_AUTH_MOCK', 'true');
+    await logout('r1');
+
+    expect(servidor).not.toHaveBeenCalled();
   });
 });

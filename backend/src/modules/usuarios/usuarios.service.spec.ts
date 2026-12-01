@@ -27,6 +27,7 @@ function montar(existente: ReturnType<typeof conta> | null = conta()) {
       findUnique: vi.fn().mockResolvedValue(existente),
       update: vi.fn(({ data }) => Promise.resolve({ ...existente, ...data })),
     },
+    refreshToken: { updateMany: vi.fn().mockResolvedValue({ count: 2 }) },
   };
   const prisma = {
     usuario: {
@@ -102,6 +103,25 @@ describe('UsuariosService.inativar / reativar', () => {
       dadosAntes: { ativo: true },
       dadosDepois: { ativo: false },
     });
+  });
+
+  it('desativar revoga as sessões abertas, na mesma transação (#33)', async () => {
+    const { service, tx } = await montar();
+
+    await service.inativar('rep', COORDENACAO);
+
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { usuarioId: 'rep', revogadoEm: null, expiraEm: { gt: expect.any(Date) } },
+      data: { revogadoEm: expect.any(Date), motivoRevogacao: 'inativacao' },
+    });
+  });
+
+  it('reativar não mexe nas sessões', async () => {
+    const { service, tx } = await montar(conta({ ativo: false }));
+
+    await service.reativar('rep', COORDENACAO);
+
+    expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
   });
 
   it('reativa e registra REATIVACAO', async () => {

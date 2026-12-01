@@ -10,6 +10,8 @@ export type TokenPayload = {
   // Senha provisória ou termo de uso pendente. Com EXIGIR_PRIMEIRO_ACESSO=true, o
   // JwtAuthGuard só libera as rotas @LiberadoNoPrimeiroAcesso().
   primeiroAcesso?: boolean;
+  // Só no refresh token: identifica a linha em refresh_tokens (#33).
+  jti?: string;
 };
 
 export type Tokens = {

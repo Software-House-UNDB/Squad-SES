@@ -12,6 +12,8 @@ describe('lista canônica de auditoria.acao', () => {
         'LOGIN',
         'LOGIN_FALHA',
         'LOGIN_BLOQUEADO',
+        'LOGOUT',
+        'REFRESH_REUTILIZADO',
         'CREATE',
         'DELETE',
         'IMPORT_LOTE',

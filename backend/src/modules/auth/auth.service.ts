@@ -8,8 +8,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { hash, verify } from '@node-rs/argon2';
+import { randomUUID } from 'node:crypto';
 import { conflito } from '../../common/conflito.js';
-import type { Usuario } from '../../generated/prisma/client.js';
+import type { Prisma, Usuario } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { TokenPayload, Tokens } from './auth.types.js';
@@ -17,6 +18,7 @@ import type { AceitarTermoDto } from './dto/aceitar-termo.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RefreshDto } from './dto/refresh.dto.js';
 import type { TrocarSenhaDto } from './dto/trocar-senha.dto.js';
+import { revogarSessoes, TOLERANCIA_ROTACAO_MS } from './sessoes.js';
 import { TERMO_USO_VERSAO } from './termo-uso.js';
 import type { UsuarioAutenticado } from './usuario-atual.decorator.js';
 
@@ -102,10 +104,20 @@ export class AuthService {
         dadosDepois: { userAgent: origem.userAgent },
       },
     );
+    // Faxina: refresh vencido não serve nem para detectar reuso (o JWT já é recusado).
+    await this.prisma.refreshToken.deleteMany({
+      where: { usuarioId: usuario.id, expiraEm: { lt: new Date() } },
+    });
     return this.sessao(usuario);
   }
 
-  async refresh(dto: RefreshDto): Promise<Tokens> {
+  /**
+   * Troca o refresh por um par novo e revoga o antigo (rotação, #33). Refresh
+   * sem linha no banco (emitido antes da tabela) ou já revogado: 401. Se um
+   * refresh já trocado volta depois da tolerância, alguém guardou uma cópia:
+   * todas as sessões da pessoa caem e ela precisa entrar de novo.
+   */
+  async refresh(dto: RefreshDto, origem: OrigemLogin = {}): Promise<Tokens> {
     const payload = await this.jwt
       .verifyAsync<TokenPayload>(dto.refreshToken, {
         secret: this.refreshSecret,
@@ -114,6 +126,8 @@ export class AuthService {
       .catch(() => {
         throw new UnauthorizedException(SESSAO_EXPIRADA);
       });
+    const jti = payload.jti;
+    if (!jti) throw new UnauthorizedException(SESSAO_EXPIRADA);
 
     // Relê o usuário: se ele foi desativado ou mudou de perfil, isso já vale no token novo.
     const usuario = await this.prisma.usuario.findUnique({
@@ -129,7 +143,73 @@ export class AuthService {
     });
     if (!usuario?.ativo) throw new UnauthorizedException(SESSAO_EXPIRADA);
 
-    return this.gerarTokens(this.payloadDe(usuario));
+    const tokens = await this.prisma.$transaction(async (tx) => {
+      const agora = new Date();
+      // Condicional: de dois pedidos simultâneos com o mesmo refresh, só um troca.
+      const { count } = await tx.refreshToken.updateMany({
+        where: { jti, usuarioId: usuario.id, revogadoEm: null, expiraEm: { gt: agora } },
+        data: { revogadoEm: agora, motivoRevogacao: 'rotacao' },
+      });
+      return count === 1 ? this.gerarTokens(this.payloadDe(usuario), tx) : null;
+    });
+    if (tokens) return tokens;
+
+    await this.detectarReuso(jti, usuario.id, origem);
+    throw new UnauthorizedException(SESSAO_EXPIRADA);
+  }
+
+  /**
+   * Logout (#33): revoga o refresh da sessão. Sempre 204, mesmo com token
+   * inválido, vencido ou já revogado: quem sai não precisa saber o motivo.
+   * Público, porque o access token pode já ter vencido na hora de sair.
+   */
+  async logout(dto: RefreshDto, origem: OrigemLogin = {}): Promise<void> {
+    const payload = await this.jwt
+      .verifyAsync<TokenPayload>(dto.refreshToken, {
+        secret: this.refreshSecret,
+        algorithms: ['HS256'],
+        ignoreExpiration: true,
+      })
+      .catch(() => null);
+    if (!payload?.jti) return;
+
+    const { count } = await this.prisma.refreshToken.updateMany({
+      where: { jti: payload.jti, usuarioId: payload.sub, revogadoEm: null },
+      data: { revogadoEm: new Date(), motivoRevogacao: 'logout' },
+    });
+    if (count === 0) return;
+    await this.auditoria.registrarAcesso(
+      { id: payload.sub, ip: origem.ip },
+      {
+        acao: 'LOGOUT',
+        entidade: 'usuario',
+        entidadeId: payload.sub,
+        dadosDepois: { userAgent: origem.userAgent },
+      },
+    );
+  }
+
+  private async detectarReuso(jti: string, usuarioId: string, origem: OrigemLogin) {
+    const anterior = await this.prisma.refreshToken.findUnique({ where: { jti } });
+    if (anterior?.usuarioId !== usuarioId || anterior.motivoRevogacao !== 'rotacao') return;
+    const trocadoHa = Date.now() - (anterior.revogadoEm?.getTime() ?? 0);
+    if (trocadoHa < TOLERANCIA_ROTACAO_MS) return;
+
+    const encerradas = await revogarSessoes(this.prisma, usuarioId, 'reuso');
+    await this.auditoria.registrarAcesso(
+      { id: usuarioId, ip: origem.ip },
+      {
+        acao: 'REFRESH_REUTILIZADO',
+        entidade: 'usuario',
+        entidadeId: usuarioId,
+        dadosDepois: {
+          jti,
+          trocadoEm: anterior.revogadoEm,
+          sessoesEncerradas: encerradas,
+          userAgent: origem.userAgent,
+        },
+      },
+    );
   }
 
   // Versão do termo de uso em vigor, para a tela mostrar e devolver no aceite.
@@ -177,6 +257,8 @@ export class AuthService {
           dadosDepois: { senhaTemporaria: false, userAgent: origem.userAgent },
         },
       );
+      // Senha nova encerra as outras sessões; esta recebe um par novo logo abaixo.
+      await revogarSessoes(tx, usuario.id, 'troca_senha');
       return novo;
     });
     return this.sessao(atualizado);
@@ -261,7 +343,12 @@ export class AuthService {
 
   // Os dois tokens levam o mesmo conteúdo, mas são assinados com segredos diferentes:
   // um refresh token não serve para acessar rotas, e um access token não serve para renovar.
-  private async gerarTokens(payload: TokenPayload): Promise<Tokens> {
+  // O refresh leva ainda um jti, registrado no banco para poder ser revogado (#33).
+  private async gerarTokens(
+    payload: TokenPayload,
+    cliente: Pick<Prisma.TransactionClient, 'refreshToken'> = this.prisma,
+  ): Promise<Tokens> {
+    const jti = randomUUID();
     const [accessToken, refreshToken] = await Promise.all([
       this.jwt.signAsync(payload, {
         secret: this.accessSecret,
@@ -272,8 +359,13 @@ export class AuthService {
         secret: this.refreshSecret,
         expiresIn: this.refreshValidade,
         algorithm: 'HS256',
+        jwtid: jti,
       }),
     ]);
+    const { exp } = this.jwt.decode<{ exp: number }>(refreshToken);
+    await cliente.refreshToken.create({
+      data: { jti, usuarioId: payload.sub, expiraEm: new Date(exp * 1000) },
+    });
     return { accessToken, refreshToken };
   }
 }
