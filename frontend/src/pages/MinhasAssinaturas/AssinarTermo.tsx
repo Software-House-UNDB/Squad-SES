@@ -106,6 +106,10 @@ export default function AssinarTermo() {
     gcTime: 0,
   });
 
+  // Termo assinado nesta visita: a releitura já o traz como assinado, mas a tela de leitura
+  // continua montada para o comprovante não sumir.
+  const [assinadoAqui, setAssinadoAqui] = useState('');
+
   const cabecalho = (
     <PageHeader
       icon={PenLine}
@@ -161,7 +165,7 @@ export default function AssinarTermo() {
     );
   }
 
-  if (meu.assinatura) {
+  if (meu.assinatura && assinadoAqui !== meu.id) {
     return (
       <>
         {cabecalho}
@@ -179,6 +183,8 @@ export default function AssinarTermo() {
     <>
       {cabecalho}
       <Leitura
+        key={meu.id}
+        onAssinado={() => setAssinadoAqui(meu.id)}
         url={pdf.data ?? ''}
         signatarioId={meu.id}
         nome={meu.nome}
@@ -199,6 +205,7 @@ interface LeituraProps {
   titulo: string;
   nomeArquivo: string;
   estagiario?: string;
+  onAssinado: () => void;
 }
 
 /** Leitura obrigatória até o fim (RF-14), "Li e concordo" (RF-15) e confirmação com a senha (RF-04). */
@@ -210,6 +217,7 @@ function Leitura({
   titulo,
   nomeArquivo,
   estagiario,
+  onAssinado,
 }: LeituraProps) {
   const queryClient = useQueryClient();
   const [progresso, setProgresso] = useState(0);
@@ -233,6 +241,7 @@ function Leitura({
     try {
       const feito = await assinarLogado(signatarioId, senha);
       setComprovante(feito);
+      onAssinado();
       setConfirmando(false);
       void queryClient.invalidateQueries({ queryKey: [CHAVE_MINHAS_ASSINATURAS] });
     } catch (falha) {

@@ -14,7 +14,7 @@ import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { registrosDeAcesso } from '../auditoria/acesso-estagiarios.js';
 import { AtualizarEstagiarioDto, CriarEstagiarioDto } from './dto/estagiario.dto.js';
-import { problemasJornada } from './jornada.js';
+import { jornadaInvalida, problemasJornada } from './jornada.js';
 import { duplicadosNoProcesso, lerLote, loteInvalido } from './lote-estagiarios.js';
 import { ProcessosService } from './processos.service.js';
 
@@ -126,7 +126,7 @@ export class EstagiariosService {
           horarioInicio: final('horarioInicio'),
           horarioFim: final('horarioFim'),
         });
-        if (jornada) throw new BadRequestException(jornada.motivo);
+        if (jornada) throw jornadaInvalida(jornada);
         const depois = await tx.estagiario.update({
           where: { id },
           data: menorIdade ? dados : { ...dados, responsavelNome: null },

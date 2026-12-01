@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { PDFDocument } from 'pdf-lib';
 import type { Browser } from 'puppeteer-core';
 import { conflito } from '../../common/conflito.js';
+import { urlDoFrontend } from '../../common/frontend-url.js';
 import { Perfil, StatusProcesso, TipoDocumento } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { StorageService } from '../../storage/storage.service.js';
@@ -119,9 +120,7 @@ export class DossieService {
     const numero = processo.id.slice(0, 8).toUpperCase();
     const nomeDoEstagiario = new Map(processo.estagiarios.map((e) => [e.id, e.nome]));
     const ieNome = this.config.get<string>('TCE_IE_NOME') || 'Instituição de Ensino';
-    const urlFrontend = (
-      this.config.get<string>('FRONTEND_URL') || 'http://localhost:5173'
-    ).replace(/\/+$/, '');
+    const urlFrontend = urlDoFrontend(this.config);
 
     const dadosCapa: DadosCapa = {
       numero,

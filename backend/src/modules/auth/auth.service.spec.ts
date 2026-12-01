@@ -195,6 +195,16 @@ describe('AuthService.refresh', () => {
     );
   });
 
+  it('recusa um refresh token assinado com outro algoritmo (HS512)', async () => {
+    const { jwt, service } = await montar();
+    const refreshToken = await jwt.signAsync(
+      { sub: 'u1', perfil: Perfil.COORDENACAO_SES },
+      { secret: REFRESH, algorithm: 'HS512' },
+    );
+
+    await expect(service.refresh({ refreshToken })).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
   it('recusa um token malformado', async () => {
     const { service } = await montar();
 

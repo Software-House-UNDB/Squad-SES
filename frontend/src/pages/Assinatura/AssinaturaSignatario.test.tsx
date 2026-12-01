@@ -73,14 +73,22 @@ function servidor(rotas: Rotas) {
 const BASE = '/assinaturas/link/tok123';
 const ROTAS_OK: Rotas = {
   [`GET ${BASE}`]: { status: 200, data: LINK },
-  [`POST ${BASE}/otp`]: { status: 200, data: { email: 'a***@gmail.com', otpExpiraEm: '2026-11-24T22:00:00.000Z' } },
-  [`POST ${BASE}/documento`]: { status: 200, data: { url: 'https://storage.test/tce.pdf', expiraEm: '2026-11-24T22:00:00.000Z' } },
+  [`POST ${BASE}/otp`]: {
+    status: 200,
+    data: { email: 'a***@gmail.com', otpExpiraEm: '2026-11-24T22:00:00.000Z' },
+  },
+  [`POST ${BASE}/documento`]: {
+    status: 200,
+    data: { url: 'https://storage.test/tce.pdf', expiraEm: '2026-11-24T22:00:00.000Z' },
+  },
   [`POST ${BASE}/assinar`]: { status: 201, data: ASSINATURA },
 };
 
 // Cola o código inteiro na 1ª caixa, como o usuário faria.
 function digitarCodigo(codigo: string) {
-  fireEvent.paste(screen.getByLabelText('Dígito 1 de 6'), { clipboardData: { getData: () => codigo } });
+  fireEvent.paste(screen.getByLabelText('Dígito 1 de 6'), {
+    clipboardData: { getData: () => codigo },
+  });
 }
 
 const clicar = (el: HTMLElement) => fireEvent.click(el);
@@ -105,8 +113,12 @@ describe('tela do signatário (link do e-mail)', () => {
     servidor(ROTAS_OK);
     renderApp('/assinar/tok123');
 
-    expect(await screen.findByRole('heading', { name: 'Assinatura eletrônica de documento' })).toBeInTheDocument();
-    expect(screen.getByText(/Olá, Ana Paula Ribeiro/)).toHaveTextContent('Supervisor(a) de estágio');
+    expect(
+      await screen.findByRole('heading', { name: 'Assinatura eletrônica de documento' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Olá, Ana Paula Ribeiro/)).toHaveTextContent(
+      'Supervisor(a) de estágio',
+    );
     expect(screen.getByText('Termo de Compromisso de Estágio (TCE)')).toBeInTheDocument();
     expect(screen.getByText(/Este link vale até/)).toBeInTheDocument();
     expect(screen.getByText(/a\*\*\*@gmail\.com/)).toBeInTheDocument();
@@ -130,6 +142,25 @@ describe('tela do signatário (link do e-mail)', () => {
     expect(alerta).toHaveTextContent('Código incorreto');
     expect(alerta).toHaveTextContent('Restam 3 tentativas.');
     expect(screen.getByLabelText('Dígito 1 de 6')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('na última tentativa errada, manda pedir um novo código em vez de "Restam 0"', async () => {
+    servidor({
+      ...ROTAS_OK,
+      [`POST ${BASE}/documento`]: {
+        status: 400,
+        data: { erro: 'otp_invalido', motivo: 'Código incorreto', tentativasRestantes: 0 },
+      },
+    });
+    renderApp('/assinar/tok123');
+    await ate('codigo');
+
+    digitarCodigo('111111');
+    clicar(screen.getByRole('button', { name: 'Verificar código' }));
+
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('Tentativas esgotadas. Peça um novo código.');
+    expect(alerta).not.toHaveTextContent('Restam 0');
   });
 
   it('só habilita "Verificar código" com os 6 dígitos', async () => {
@@ -197,7 +228,10 @@ describe('tela do signatário (link do e-mail)', () => {
   it('código que expirou durante a leitura: avisa e leva de volta a pedir outro', async () => {
     servidor({
       ...ROTAS_OK,
-      [`POST ${BASE}/assinar`]: { status: 410, data: { erro: 'otp_expirado', motivo: 'Peça um novo código' } },
+      [`POST ${BASE}/assinar`]: {
+        status: 410,
+        data: { erro: 'otp_expirado', motivo: 'Peça um novo código' },
+      },
     });
     renderApp('/assinar/tok123');
     await ate('leitura');
@@ -210,7 +244,9 @@ describe('tela do signatário (link do e-mail)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Código expirado');
     clicar(screen.getByRole('button', { name: 'Pedir novo código' }));
-    expect(await screen.findByRole('heading', { name: 'Digite o código enviado' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Digite o código enviado' }),
+    ).toBeInTheDocument();
   });
 
   it('link expirado', async () => {
@@ -224,10 +260,15 @@ describe('tela do signatário (link do e-mail)', () => {
 
   it('documento já assinado', async () => {
     servidor({
-      [`GET ${BASE}`]: { status: 409, data: { erro: 'ja_assinado', motivo: 'Este documento já foi assinado' } },
+      [`GET ${BASE}`]: {
+        status: 409,
+        data: { erro: 'ja_assinado', motivo: 'Este documento já foi assinado' },
+      },
     });
     renderApp('/assinar/tok123');
-    expect(await screen.findByRole('heading', { name: 'Você já assinou este documento' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Você já assinou este documento' }),
+    ).toBeInTheDocument();
   });
 
   it('falha de rede ao abrir o link oferece tentar de novo', async () => {
@@ -237,7 +278,9 @@ describe('tela do signatário (link do e-mail)', () => {
     try {
       fakeServer(() => 'network-error');
       renderApp('/assinar/tok123');
-      expect(await screen.findByRole('heading', { name: 'Não foi possível abrir o link' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Não foi possível abrir o link' }),
+      ).toBeInTheDocument();
       expect(screen.getByText('Não foi possível conectar ao servidor.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
     } finally {

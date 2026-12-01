@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import PdfViewer from './PdfViewer.tsx';
@@ -82,6 +83,34 @@ describe('PdfViewer', () => {
     await screen.findByText('1 página');
     expect(getDocument).toHaveBeenCalledTimes(1);
     expect(aoFim).toHaveBeenCalledTimes(1);
+  });
+
+  it('em tela de alta densidade, desenha com mais pixels sem mudar o tamanho na tela', async () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const render3x = vi.fn(() => ({ promise: Promise.resolve() }));
+    getDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 100 * scale,
+            height: 140 * scale,
+          }),
+          render: render3x,
+        }),
+      }),
+      destroy: vi.fn(),
+    });
+    render(<PdfViewer url="https://exemplo.test/a.pdf" titulo="Apólice" />);
+    await screen.findByText('1 página');
+    const canvas = screen.getByRole('img') as HTMLCanvasElement;
+    // jsdom não tem largura: vale a ESCALA_BASE (1,4) → 140 px na tela; a densidade é limitada a 2.
+    expect(canvas.style.width).toBe('140px');
+    expect(canvas.width).toBe(280);
+    expect(render3x).toHaveBeenCalledWith(
+      expect.objectContaining({ transform: [2, 0, 0, 2, 0, 0] }),
+    );
   });
 
   describe('leitura obrigatória (rolagem até o fim)', () => {
@@ -181,5 +210,14 @@ describe('PdfViewer', () => {
       rolar(areaRolavel(), 700);
       expect(screen.getByText('Página 3 de 3')).toBeInTheDocument();
     });
+  });
+});
+
+describe('pdfViewer.css', () => {
+  it('centraliza as páginas sem cortar o lado esquerdo quando o zoom passa da largura', () => {
+    // jsdom não faz layout: o que garante a rolagem é centralizar por margem, não por align-items.
+    const css = readFileSync('src/components/ui/pdfViewer.css', 'utf8');
+    expect(css).toMatch(/\.pdf-viewer__paginas\s*\{[^}]*align-items:\s*flex-start;/);
+    expect(css).toMatch(/\.pdf-viewer__pagina\s*\{[^}]*margin-inline:\s*auto;/);
   });
 });
