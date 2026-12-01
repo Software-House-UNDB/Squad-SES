@@ -1,4 +1,4 @@
-import type { LoginPayload, LoginResponse } from '../types/auth.ts';
+import type { LoginPayload, LoginResponse, TermoUso, Usuario } from '../types/auth.ts';
 import { api } from './api.ts';
 
 // Enquanto o backend de autenticação não existe (o módulo auth ainda é só um esqueleto), a demonstração
@@ -47,5 +47,30 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   if (isAuthMock()) return loginMock(payload);
 
   const { data } = await api.post<LoginResponse>('/auth/login', payload);
+  return data;
+}
+
+// Versão que o mock mostra; no backend real ela vem de GET /auth/termo-uso.
+const TERMO_USO_VERSAO_MOCK = '2026-11-30';
+
+export async function buscarTermoUso(): Promise<TermoUso> {
+  if (isAuthMock()) return { versao: TERMO_USO_VERSAO_MOCK };
+
+  const { data } = await api.get<TermoUso>('/auth/termo-uso');
+  return data;
+}
+
+// Grava o aceite e devolve uma sessão nova (mesmo formato do login, com termoPendente=false).
+// 409 `termo_desatualizado`: a versão mudou; a tela recarrega o termo e pede o aceite de novo.
+export async function aceitarTermo(versao: string, usuarioAtual: Usuario): Promise<LoginResponse> {
+  if (isAuthMock()) {
+    return {
+      accessToken: 'demo-access-token',
+      refreshToken: 'demo-refresh-token',
+      usuario: { ...usuarioAtual, termoPendente: false },
+    };
+  }
+
+  const { data } = await api.post<LoginResponse>('/auth/aceitar-termo', { versao });
   return data;
 }

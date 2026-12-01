@@ -7,6 +7,9 @@ export interface Usuario {
   email: string;
   perfil: Perfil;
   instituicao: string | null;
+  // Termo de uso (LGPD) ainda não aceito na versão vigente: o login devolve o flag e a sessão o guarda,
+  // porque o refresh não o devolve. Ausente (sessões antigas, mock) = já aceito.
+  termoPendente?: boolean;
 }
 
 export interface Tokens {
@@ -21,4 +24,9 @@ export interface LoginPayload {
 
 export interface LoginResponse extends Tokens {
   usuario: Usuario;
+}
+
+// GET /auth/termo-uso: versão vigente, devolvida no aceite.
+export interface TermoUso {
+  versao: string;
 }

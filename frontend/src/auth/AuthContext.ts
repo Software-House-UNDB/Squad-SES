@@ -6,6 +6,8 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   login: (payload: LoginPayload) => Promise<Usuario>;
   logout: () => void;
+  // Aceite do termo de uso (LGPD): troca a sessão pela nova que o backend devolve.
+  aceitarTermo: (versao: string) => Promise<Usuario>;
   hasPerfil: (perfis?: Perfil[]) => boolean;
 }
 

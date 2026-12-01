@@ -7,6 +7,8 @@ const REFRESH_KEY = 'ses:refresh-token';
 const USER_KEY = 'ses:usuario';
 
 export const UNAUTHORIZED_EVENT = 'ses:unauthorized';
+// O backend recusou a requisição por primeiro acesso pendente (403 primeiro_acesso_pendente).
+export const TERMO_PENDENTE_EVENT = 'ses:termo-pendente';
 
 export interface Session extends Tokens {
   usuario: Usuario;
@@ -40,6 +42,13 @@ export function loadUsuario(): Usuario | null {
     clearSession();
     return null;
   }
+}
+
+// Marca na sessão guardada que o termo de uso precisa ser aceito (sobrevive ao F5).
+export function marcarTermoPendente(): void {
+  const usuario = loadUsuario();
+  if (!usuario) return;
+  localStorage.setItem(USER_KEY, JSON.stringify({ ...usuario, termoPendente: true }));
 }
 
 export function clearSession(): void {
