@@ -75,7 +75,8 @@ describe('aceite do termo de uso no primeiro acesso (L84)', () => {
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
     const titulo = await screen.findByRole('heading', { name: TITULO });
-    expect(titulo).toHaveFocus();
+    // No CI o clique em "Entrar" ainda pode estar com o foco quando o título aparece.
+    await waitFor(() => expect(titulo).toHaveFocus());
     expect(await screen.findByText('Versão 2026-11-30')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: BEM_VINDO })).not.toBeInTheDocument();
     // O flag fica guardado junto com a sessão.
