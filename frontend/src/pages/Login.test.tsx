@@ -45,7 +45,7 @@ describe('fluxo de login (API real)', () => {
     expect(screen.getByText('Digite um e-mail válido.')).toBeInTheDocument();
   });
 
-  it('coordenação cai na análise de ofícios e a sessão fica guardada', async () => {
+  it('coordenação cai no painel de processos e a sessão fica guardada', async () => {
     servidorAutenticaComo('COORDENACAO_SES');
     renderApp('/login');
 
@@ -69,12 +69,14 @@ describe('fluxo de login (API real)', () => {
 
   it('depois do login volta para a página que o usuário tentou abrir', async () => {
     servidorAutenticaComo('COORDENACAO_SES');
-    renderApp('/administracao/usuarios');
+    renderApp('/dashboard');
     expect(heading('Entrar')).toBeInTheDocument();
 
     await preencherEEnviar();
 
-    expect(await screen.findByRole('heading', { name: 'Usuários' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Bem-vindo(a) ao SAGES!' }),
+    ).toBeInTheDocument();
   });
 
   it('mostra a mensagem do servidor e não cria sessão com credenciais inválidas', async () => {
@@ -86,6 +88,22 @@ describe('fluxo de login (API real)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Credenciais incorretas.');
     expect(heading('Entrar')).toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('com o limite de tentativas estourado (429), mostra a mensagem do servidor e segue na tela', async () => {
+    const mensagem = 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+    fakeServer(() => ({
+      status: 429,
+      data: { statusCode: 429, message: mensagem, erro: 'muitas_tentativas' },
+    }));
+    renderApp('/login');
+
+    await preencherEEnviar();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(mensagem);
+    expect(heading('Entrar')).toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled());
   });
 
   it('avisa quando o servidor está fora do ar e permite tentar de novo', async () => {
@@ -144,7 +162,7 @@ describe('fluxo de login (demonstração, VITE_AUTH_MOCK=true)', () => {
     expect(screen.getByText(DEMO_USER_IES.senha)).toBeInTheDocument();
   });
 
-  it('entra como representante da IES e cai no início, sem acesso à análise de ofícios', async () => {
+  it('entra como representante da IES e cai no início, sem acesso ao painel da coordenação', async () => {
     const servidor = vi.fn(() => ({ status: 500 }));
     fakeServer(servidor);
     renderApp('/login');
@@ -158,7 +176,7 @@ describe('fluxo de login (demonstração, VITE_AUTH_MOCK=true)', () => {
       { timeout: 4000 },
     );
     expect(atalhos.length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Análise de Ofícios' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Processos' })).not.toBeInTheDocument();
     expect(servidor).not.toHaveBeenCalled();
   });
 

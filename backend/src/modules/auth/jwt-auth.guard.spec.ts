@@ -70,6 +70,26 @@ describe('JwtAuthGuard', () => {
     );
   });
 
+  it.each(['HS384', 'HS512'] as const)(
+    'recusa token assinado com %s, mesmo com o segredo certo',
+    async (algorithm) => {
+      const token = await jwt.signAsync(PAYLOAD, { secret: ACCESS, algorithm });
+
+      await expect(guard.canActivate(contexto(`Bearer ${token}`).ctx)).rejects.toThrow(
+        'Token de acesso inválido ou expirado',
+      );
+    },
+  );
+
+  it('recusa token sem assinatura (alg none)', async () => {
+    const parte = (dados: object) => Buffer.from(JSON.stringify(dados)).toString('base64url');
+    const token = `${parte({ alg: 'none', typ: 'JWT' })}.${parte(PAYLOAD)}.`;
+
+    await expect(guard.canActivate(contexto(`Bearer ${token}`).ctx)).rejects.toThrow(
+      'Token de acesso inválido ou expirado',
+    );
+  });
+
   it('recusa token vencido', async () => {
     const vencido = Math.floor(Date.now() / 1000) - 60;
     const token = await jwt.signAsync({ ...PAYLOAD, exp: vencido }, { secret: ACCESS });

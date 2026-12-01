@@ -1,14 +1,4 @@
-import {
-  FilePlus2,
-  FileText,
-  FolderOpen,
-  House,
-  PenLine,
-  Pen,
-  Settings,
-  User,
-  type LucideIcon,
-} from 'lucide-react';
+import { FilePlus2, FolderOpen, House, PenLine, type LucideIcon } from 'lucide-react';
 import type { Perfil } from '../types/auth.ts';
 import { ACCESS } from './permissions.ts';
 
@@ -55,39 +45,10 @@ export const NAV_SECTIONS: NavSection[] = [
         perfis: ACCESS.meusProcessos,
       },
       {
-        to: '/gerenciamento/analise-oficios',
-        label: 'Análise de Ofícios',
-        icon: FileText,
-        perfis: ACCESS.analiseOficios,
-      },
-      {
         to: '/gerenciamento/minhas-assinaturas',
         label: 'Minhas assinaturas',
         icon: PenLine,
         perfis: ACCESS.minhasAssinaturas,
-      },
-      {
-        to: '/gerenciamento/assinatura-termos',
-        label: 'Assinatura de Termos',
-        icon: Pen,
-        perfis: ACCESS.assinaturaTermos,
-      },
-    ],
-  },
-  {
-    label: 'Administração',
-    items: [
-      {
-        to: '/administracao/usuarios',
-        label: 'Usuários',
-        icon: User,
-        perfis: ACCESS.administracao,
-      },
-      {
-        to: '/administracao/configuracoes',
-        label: 'Configurações',
-        icon: Settings,
-        perfis: ACCESS.administracao,
       },
     ],
   },

@@ -12,6 +12,9 @@ npx prisma migrate deploy && node dist/scripts/seed.js && node dist/main &
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ses_stress node backend/test/stress/retorno.stress.mjs
 ```
 
+O script faz mais de 20 logins seguidos na mesma conta: suba a API com
+`LOGIN_LIMITE_POR_MINUTO=100`, senão o limite de tentativas (#34) responde 429.
+
 Sai com código 1 se qualquer verificação falhar. Parâmetros: `STRESS_UPLOADS`, `STRESS_CORRIDA`, `STRESS_CONCORRENCIA`.
 
 ## Comentários por documento (RF-12)
