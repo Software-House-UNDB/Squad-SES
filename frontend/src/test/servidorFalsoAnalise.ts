@@ -215,6 +215,12 @@ export function reiniciarServidorFalso() {
   }
 }
 
+/** Transforma um processo de exemplo em rascunho (nunca enviado). */
+export function tornarRascunho(id: string) {
+  processos[id].status = 'rascunho';
+  processos[id].enviadoEm = null;
+}
+
 // --- Respostas ---
 
 class Falha {
@@ -283,6 +289,17 @@ async function rotear(
 
     if (partes.length === 2 && metodo === 'get') return p;
 
+    // DELETE /processos/:id — só rascunho sem documentos.
+    if (partes.length === 2 && metodo === 'delete') {
+      if (perfil !== 'REPRESENTANTE_UNDB') throw new Falha(403, { message: 'perfil' });
+      if (p.status !== 'rascunho')
+        throw new Falha(409, { message: 'Só é possível excluir um rascunho' });
+      if (documentos.some((d) => d.processoId === p.id))
+        throw new Falha(409, { message: 'Processo possui documentos enviados' });
+      delete processos[p.id];
+      return null;
+    }
+
     if (partes.length === 3 && metodo === 'post' && partes[2] in TRANSICOES) {
       const regra = TRANSICOES[partes[2]];
       if (perfil !== regra.perfil) throw new Falha(403, { message: 'perfil' });
@@ -332,6 +349,16 @@ async function rotear(
         };
         documentos.push(novo);
         return novo;
+      }
+
+      // GET /processos/:id/documentos/:docId/url — URL assinada de curta duração.
+      if (partes.length === 5 && partes[4] === 'url' && metodo === 'get') {
+        if (!documentos.some((d) => d.processoId === p.id && d.id === partes[3]))
+          throw new Falha(404, { message: 'Documento não encontrado' });
+        return {
+          url: `https://arquivos.falso/${partes[3]}.pdf`,
+          expiraEm: new Date(Date.parse(marcarTempo()) + 5 * 60_000).toISOString(),
+        };
       }
 
       // DELETE /processos/:id/documentos/:docId — o comentário fica, sem o vínculo (SetNull).

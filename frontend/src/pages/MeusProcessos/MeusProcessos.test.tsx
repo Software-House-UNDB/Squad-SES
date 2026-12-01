@@ -6,7 +6,11 @@ import { clearSession } from '../../auth/session.ts';
 import { queryClient } from '../../lib/queryClient.ts';
 import * as servico from '../../services/analiseService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
-import { reiniciarServidorFalso, usarServidorFalso } from '../../test/servidorFalsoAnalise.ts';
+import {
+  reiniciarServidorFalso,
+  tornarRascunho,
+  usarServidorFalso,
+} from '../../test/servidorFalsoAnalise.ts';
 import MeusProcessos from './MeusProcessos.tsx';
 
 vi.mock('../../services/analiseService.ts', async (original) => {
@@ -67,6 +71,14 @@ describe('MeusProcessos', () => {
     expect(within(await linhaDe('EM-ANALI')).getByText('—')).toBeInTheDocument();
   });
 
+  it('rascunho não mostra data de envio', async () => {
+    tornarRascunho('demo');
+    abrir();
+    const linha = (await screen.findByRole('rowheader', { name: 'DEMO' })).closest('tr')!;
+    // Colunas depois do número: status, enviado em, análise, pendências, ação.
+    expect(within(linha).getAllByRole('cell')[1]).toHaveTextContent(/^—$/);
+  });
+
   it('o link leva à tela de correção', async () => {
     abrir();
     await userEvent.click(await screen.findByRole('link', { name: 'Corrigir processo DEVOLVID' }));
@@ -94,7 +106,9 @@ describe('MeusProcessos', () => {
   it('falha na carga mostra erro e permite tentar de novo', async () => {
     vi.mocked(servico.listarMeusProcessos).mockRejectedValueOnce(new Error('rede'));
     abrir();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os seus processos');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar os seus processos',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('table', { name: 'Meus processos' })).toBeInTheDocument();
   });

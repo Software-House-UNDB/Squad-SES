@@ -61,6 +61,8 @@ export type SignatarioParaLink = {
   nome: string;
   email: string;
   papel: PapelSignatario;
+  // O estagiário do TCE, que os e-mails citam.
+  documento: { estagiario: { nome: string } | null };
 };
 
 export type SignatarioParaLembrete = SignatarioParaLink & {
@@ -98,6 +100,7 @@ const INCLUIR_NO_LINK = {
       mimeType: true,
       storageKey: true,
       hashSha256: true,
+      estagiario: { select: { nome: true } },
       processo: { select: { id: true, status: true } },
     },
   },
@@ -326,7 +329,13 @@ export class AssinaturasService {
         linkEnviadoEm: null,
         assinatura: { is: null },
       },
-      select: { id: true, nome: true, email: true, papel: true },
+      select: {
+        id: true,
+        nome: true,
+        email: true,
+        papel: true,
+        documento: { select: { estagiario: { select: { nome: true } } } },
+      },
     });
 
     let enviados = 0;
@@ -384,10 +393,15 @@ export class AssinaturasService {
     manterLinkAte: Date,
     agora = new Date(),
   ): Promise<{ linkNovo: boolean }> {
+    const estagiario = signatario.documento.estagiario?.nome;
     if (signatario.papel === PapelSignatario.REPRESENTANTE_UNDB) {
       await this.email.enviar({
         para: signatario.email,
-        ...emailLembreteRepresentante({ nome: signatario.nome, url: this.urlDoFrontend() }),
+        ...emailLembreteRepresentante({
+          nome: signatario.nome,
+          estagiario,
+          url: this.urlDoFrontend(),
+        }),
       });
       return { linkNovo: false };
     }
@@ -395,7 +409,12 @@ export class AssinaturasService {
     if (expiraEm) {
       await this.email.enviar({
         para: signatario.email,
-        ...emailLembreteMesmoLink({ nome: signatario.nome, papel: signatario.papel, expiraEm }),
+        ...emailLembreteMesmoLink({
+          nome: signatario.nome,
+          papel: signatario.papel,
+          estagiario,
+          expiraEm,
+        }),
       });
       return { linkNovo: false };
     }
@@ -446,7 +465,12 @@ export class AssinaturasService {
 
     await this.email.enviar({
       para: signatario.email,
-      ...emailCodigoOtp({ nome: signatario.nome, codigo, minutos: OTP_VALIDADE_MS / 60_000 }),
+      ...emailCodigoOtp({
+        nome: signatario.nome,
+        estagiario: signatario.documento.estagiario?.nome,
+        codigo,
+        minutos: OTP_VALIDADE_MS / 60_000,
+      }),
     });
     return { email: mascararEmail(signatario.email), otpExpiraEm };
   }
@@ -779,6 +803,7 @@ export class AssinaturasService {
       ...conteudo({
         nome: signatario.nome,
         papel: signatario.papel,
+        estagiario: signatario.documento.estagiario?.nome,
         url,
         expiraEm,
       }),

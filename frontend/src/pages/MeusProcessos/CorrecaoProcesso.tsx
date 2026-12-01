@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileCheck2, LoaderCircle, Send } from 'lucide-react';
+import { FileCheck2, LoaderCircle, Send, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader.tsx';
 import Badge from '../../components/ui/Badge.tsx';
 import Modal from '../../components/ui/Modal.tsx';
@@ -9,6 +9,7 @@ import Toast, { type ToastVariant } from '../../components/ui/Toast.tsx';
 import {
   buscarProcessoParaAnalise,
   comentarDocumento,
+  excluirRascunho,
   ProcessoNaoEncontradoError,
   reenviarProcesso,
   substituirDocumento,
@@ -19,7 +20,7 @@ import { ArquivoRecusadoError } from '../../services/uploadService.ts';
 import {
   agruparDocumentos,
   documentosComPendencia,
-  formatarData,
+  textoDaData,
   podeReenviar,
   type ProcessoAnalise,
 } from '../AnaliseProcesso/analise.ts';
@@ -38,6 +39,7 @@ import './meusProcessos.css';
 const MSG_ERRO_CARGA = 'Não foi possível carregar o processo. Confira a conexão e tente de novo.';
 const MSG_ERRO_ENVIO = 'Não foi possível anexar o arquivo. Nada foi alterado; tente de novo.';
 const MSG_ERRO_REENVIO = 'Não foi possível reenviar o processo. Nada foi alterado; tente de novo.';
+const MSG_ERRO_EXCLUSAO = 'Não foi possível excluir o rascunho. Tente de novo.';
 const MSG_STATUS_MUDOU =
   'O status deste processo mudou. Recarregue a página para ver a situação atual.';
 
@@ -77,6 +79,7 @@ export default function CorrecaoProcesso() {
 
 function CorrecaoDoProcesso({ id }: { id: string }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const chave = ['meu-processo', id];
 
   const consulta = useQuery({
@@ -91,6 +94,7 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
   const [errosDoc, setErrosDoc] = useState<Record<string, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const fecharToast = useCallback(() => setToast(null), []);
 
@@ -210,6 +214,27 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
     }
   }
 
+  async function excluir(numero: string) {
+    setExcluindo(false);
+    setErro(null);
+    setOcupado(true);
+    try {
+      await excluirRascunho(id);
+      navigate('/gerenciamento/meus-processos', {
+        replace: true,
+        state: { rascunhoExcluido: numero },
+      });
+      // A lista não pode mostrar o rascunho que acabou de sair, nem por um instante.
+      queryClient.removeQueries({ queryKey: ['meus-processos'] });
+      queryClient.removeQueries({ queryKey: chave });
+    } catch (e) {
+      setErro(mensagemDe(e, MSG_ERRO_EXCLUSAO));
+      setOcupado(false);
+      // Parte dos documentos pode ter saído antes da falha: mostra o que sobrou.
+      void consulta.refetch();
+    }
+  }
+
   return (
     <>
       {cabecalho}
@@ -226,8 +251,8 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
                 {STATUS_PROCESSO_LABEL[status]}
               </Badge>
               <span className="ap-resumo__meta">
-                {processo.instituicao} · {processo.estagiarios} estagiário(s) · enviado em{' '}
-                {formatarData(processo.enviadoEm)}
+                {processo.instituicao} · {processo.estagiarios} estagiário(s) ·{' '}
+                {textoDaData(processo)}
               </span>
             </div>
           </div>
@@ -241,6 +266,19 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
                 onClick={() => setConfirmando(true)}
               >
                 <Send size={16} aria-hidden="true" /> Reenviar processo
+              </button>
+            </div>
+          )}
+
+          {status === 'rascunho' && (
+            <div className="ap-resumo__acoes">
+              <button
+                type="button"
+                className="ap-btn ap-btn--danger-outline"
+                disabled={ocupado}
+                onClick={() => setExcluindo(true)}
+              >
+                <Trash2 size={16} aria-hidden="true" /> Excluir rascunho
               </button>
             </div>
           )}
@@ -309,6 +347,37 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
           <p className="ap-modal-texto">
             A coordenação da SES volta a analisar o processo. Os documentos já aprovados continuam
             aprovados; só os que você corrigiu serão analisados de novo.
+          </p>
+        </Modal>
+      )}
+
+      {excluindo && (
+        <Modal
+          title="Excluir rascunho"
+          subtitle={`Processo ${processo.numero}`}
+          onClose={() => setExcluindo(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ap-btn ap-btn--ghost"
+                onClick={() => setExcluindo(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="ap-btn ap-btn--danger"
+                onClick={() => void excluir(processo.numero)}
+              >
+                Confirmar exclusão
+              </button>
+            </>
+          }
+        >
+          <p className="ap-modal-texto">
+            O rascunho, os estagiários cadastrados e os documentos anexados serão excluídos. Esta
+            ação não pode ser desfeita.
           </p>
         </Modal>
       )}

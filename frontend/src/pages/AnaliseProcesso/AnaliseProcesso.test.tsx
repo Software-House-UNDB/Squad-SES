@@ -224,6 +224,15 @@ describe('AnaliseProcesso', () => {
     await waitFor(() => expect(botao('Iniciar assinaturas')).toBeEnabled());
     expect(screen.getAllByText(/TCE gerado em/)).toHaveLength(2);
 
+    // A coordenação confere o PDF gerado antes de iniciar (o TCE não aparece na lista de documentos).
+    const janela = { location: { href: '' }, close: vi.fn() };
+    const abrirJanela = vi.spyOn(window, 'open').mockReturnValue(janela as unknown as Window);
+    const [abrirPdf] = screen.getAllByRole('button', { name: /Abrir o PDF do TCE de/ });
+    await userEvent.click(abrirPdf);
+    await waitFor(() => expect(janela.location.href).not.toBe(''));
+    expect(abrirJanela).toHaveBeenCalledWith('', '_blank');
+    abrirJanela.mockRestore();
+
     await userEvent.click(botao('Iniciar assinaturas'));
     expect(await screen.findByText(/Assinaturas iniciadas/)).toBeInTheDocument();
     expect(screen.getAllByText('Aguardando assinaturas').length).toBeGreaterThan(0);
@@ -251,9 +260,9 @@ describe('AnaliseProcesso', () => {
     expect((await screen.findAllByText('Pendência')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     expect(screen.getByText(/aguardando a correção da UNDB/i)).toBeInTheDocument();
-    // A API não manda e-mail na devolução: a tela não pode dizer que a UNDB foi avisada.
-    expect(screen.queryByText(/A UNDB foi avisada/)).not.toBeInTheDocument();
-    expect(screen.getByText(/O sistema não envia e-mail neste passo/)).toBeInTheDocument();
+    // Desde o #107 a devolução avisa o representante por e-mail.
+    expect(screen.getByText(/recebe um aviso por e-mail/)).toBeInTheDocument();
+    expect(screen.queryByText(/não envia e-mail/)).not.toBeInTheDocument();
   });
 
   it('processo já aprovado abre somente leitura', async () => {

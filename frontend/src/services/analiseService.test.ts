@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../auth/session.ts';
 import { loginAs } from '../test-utils.tsx';
 import { api } from './api.ts';
-import { reiniciarServidorFalso, usarServidorFalso } from '../test/servidorFalsoAnalise.ts';
+import {
+  reiniciarServidorFalso,
+  tornarRascunho,
+  usarServidorFalso,
+} from '../test/servidorFalsoAnalise.ts';
 import {
   iniciarAssinaturas,
   buscarProcessoParaAnalise,
   concluirAnalise,
   decidirDocumento,
+  excluirRascunho,
   iniciarAnalise,
   listarMeusProcessos,
   listarProcessos,
@@ -62,6 +67,12 @@ describe('montarProcesso: decisão por documento derivada dos comentários (unit
     expect(p.documentos.find((d) => d.id === 'b')?.decisao).toBe('aprovado');
   });
 
+  it('rascunho fica sem data de envio (a de criação não vale como envio)', () => {
+    const p = montarProcesso({ ...processoBase, status: 'rascunho', enviadoEm: null }, [], []);
+    expect(p.enviadoEm).toBeNull();
+    expect(p.criadoEm).toBe(processoBase.criadoEm);
+  });
+
   it('documento novo de uma rodada de reenvio volta a "não analisado"', () => {
     const p = montarProcesso(
       { ...processoBase, status: 'enviado', enviadoEm: '2026-11-10T10:00:00.000Z' },
@@ -102,6 +113,39 @@ describe('montarProcesso: decisão por documento derivada dos comentários (unit
       new Set(['a', 'b']),
     );
     expect(p.documentos.map((d) => d.decisao)).toEqual(['pendencia', 'aprovado']);
+  });
+
+  it('numera os documentos pessoais repetidos do mesmo estagiário (L82-19)', () => {
+    const pessoal = (id: string, estagiarioId: string, criadoEm: string) =>
+      documento(id, { tipo: 'documento_pessoal', estagiarioId, criadoEm });
+    const p = montarProcesso(
+      {
+        ...processoBase,
+        estagiarios: [
+          { id: 'e1', nome: 'Ana' },
+          { id: 'e2', nome: 'Bia' },
+        ],
+        status: 'em_analise',
+        enviadoEm: '2026-11-10T10:00:00.000Z',
+      },
+      [
+        pessoal('bia-2', 'e2', '2026-10-02T10:00:00.000Z'),
+        pessoal('ana', 'e1', '2026-10-01T10:00:00.000Z'),
+        pessoal('bia-1', 'e2', '2026-10-01T10:00:00.000Z'),
+        documento('declaracao', { tipo: 'declaracao', estagiarioId: 'e2' }),
+      ],
+      [pendencia('bia-2', '2026-11-11T10:00:00.000Z')],
+    );
+    expect(Object.fromEntries(p.documentos.map((d) => [d.id, d.rotulo]))).toEqual({
+      'bia-1': 'Documentos pessoais (1 de 2)',
+      'bia-2': 'Documentos pessoais (2 de 2)',
+      ana: 'Documentos pessoais',
+      declaracao: 'Declaração do responsável',
+    });
+    // O motivo que vai para a UNDB diz qual dos dois tem a pendência.
+    expect(motivoDaDevolucao(p.documentos)).toContain(
+      '- Documentos pessoais (2 de 2) (Bia): Corrigir',
+    );
   });
 
   it('o motivo da devolução lista as pendências e respeita o limite da API', () => {
@@ -205,5 +249,40 @@ describe('analiseService contra a API (servidor falso)', () => {
     expect(lista[0]).toMatchObject({ id: 'devolvido', pendencias: 2, totalDocumentos: 7 });
     // Em análise a pendência ainda é provisória: o representante não a vê.
     expect(lista.find((r) => r.id === 'em-analise')?.pendencias).toBe(0);
+  });
+});
+
+describe('excluirRascunho (L82-16)', () => {
+  beforeEach(() => {
+    clearSession();
+    reiniciarServidorFalso();
+    usarServidorFalso();
+    loginAs('REPRESENTANTE_UNDB');
+  });
+
+  it('remove os documentos e depois o processo', async () => {
+    tornarRascunho('demo');
+    const apagar = vi.spyOn(api, 'delete');
+
+    await excluirRascunho('demo');
+
+    const rotas = apagar.mock.calls.map(([url]) => url);
+    expect(rotas).toHaveLength(8);
+    expect(rotas.slice(0, -1).every((r) => r.startsWith('/processos/demo/documentos/'))).toBe(true);
+    expect(rotas.at(-1)).toBe('/processos/demo');
+    await expect(buscarProcessoParaAnalise('demo')).rejects.toBeInstanceOf(
+      ProcessoNaoEncontradoError,
+    );
+    apagar.mockRestore();
+  });
+
+  // A API deixa o representante remover documento de processo em pendência: nada pode sair.
+  it.each(['devolvido', 'demo', 'aprovado'])('recusa o processo %s sem apagar nada', async (id) => {
+    const apagar = vi.spyOn(api, 'delete');
+
+    await expect(excluirRascunho(id)).rejects.toBeInstanceOf(TransicaoInvalidaError);
+
+    expect(apagar).not.toHaveBeenCalled();
+    apagar.mockRestore();
   });
 });

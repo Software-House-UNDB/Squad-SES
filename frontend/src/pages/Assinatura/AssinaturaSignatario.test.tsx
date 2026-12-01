@@ -269,6 +269,10 @@ describe('tela do signatário (link do e-mail)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Você já assinou este documento' }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/A sua assinatura foi registrada/)).toHaveTextContent(
+      'na página pública /validar, com o código de validação impresso nele.',
+    );
+    expect(screen.queryByText(/comprovante/)).not.toBeInTheDocument();
   });
 
   it('falha de rede ao abrir o link oferece tentar de novo', async () => {

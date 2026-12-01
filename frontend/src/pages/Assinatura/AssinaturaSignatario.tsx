@@ -113,8 +113,9 @@ function LinkIndisponivel({
       icone: CheckCircle2,
       tom: 'sucesso',
       titulo: 'Você já assinou este documento',
+      // A API não devolve o código neste caso (409), e nenhum comprovante é enviado.
       texto:
-        'Sua assinatura já foi registrada. Não é preciso fazer mais nada. Se precisar conferir, use o código de validação enviado no comprovante.',
+        'A sua assinatura foi registrada. Não é preciso fazer mais nada. A autenticidade do documento pode ser conferida por qualquer pessoa na página pública /validar, com o código de validação impresso nele.',
     },
     link_invalido: {
       icone: AlertCircle,
