@@ -11,14 +11,19 @@ const PROCESSO = {
   _count: { estagiarios: 3 },
 };
 
-function montar(processo: object | null = PROCESSO) {
+const CONFIG: Record<string, string | undefined> = {
+  FRONTEND_URL: 'https://squad-ses-frontend.vercel.app/',
+  NODE_ENV: 'production',
+};
+
+function montar(processo: object | null = PROCESSO, config = CONFIG) {
   const prisma = { processo: { findUnique: vi.fn().mockResolvedValue(processo) } };
   const email = { enviar: vi.fn().mockResolvedValue(undefined) };
-  const config = { get: () => 'https://squad-ses-frontend.vercel.app/' };
+  const leitor = { get: (nome: string) => config[nome] };
   const service = new NotificacoesService(
     prisma as unknown as PrismaService,
     email as unknown as EmailService,
-    config as unknown as ConfigService,
+    leitor as unknown as ConfigService,
   );
   const erros = vi.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
   return { service, prisma, email, erros };
@@ -72,6 +77,17 @@ describe('NotificacoesService.notificarStatus', () => {
 
     await expect(service.notificarStatus('p1', 'concluido')).resolves.toBeUndefined();
     expect(email.enviar).not.toHaveBeenCalled();
+  });
+
+  it('sem FRONTEND_URL em produção: não envia link para localhost, só registra no log', async () => {
+    const { service, email, erros } = montar(PROCESSO, { NODE_ENV: 'production' });
+
+    await expect(service.notificarStatus('p1', 'aprovado')).resolves.toBeUndefined();
+
+    // urlDoFrontend lança 503 (frontend_url_ausente) e o catch do serviço segura.
+    expect(email.enviar).not.toHaveBeenCalled();
+    expect(erros).toHaveBeenCalledTimes(1);
+    expect(erros.mock.calls[0][0]).toContain('processo p1');
   });
 
   it('processo inexistente: não envia nada', async () => {

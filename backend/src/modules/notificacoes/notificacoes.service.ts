@@ -40,7 +40,9 @@ export class NotificacoesService {
 
       const dados = {
         nome: processo.criadoPor.nome,
-        url: `${urlDoFrontend(this.config.get<string>('FRONTEND_URL'))}/gerenciamento/meus-processos/${processoId}`,
+        // Sem FRONTEND_URL em produção, urlDoFrontend lança 503 (#106): cai no
+        // catch abaixo e o aviso não sai com link para localhost.
+        url: `${urlDoFrontend(this.config)}/gerenciamento/meus-processos/${processoId}`,
         enviadoEm: processo.enviadoEm,
         estagiarios: processo._count.estagiarios,
       };
