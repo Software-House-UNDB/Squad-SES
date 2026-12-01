@@ -173,12 +173,14 @@
 
 .ap-item--aprovado .ap-item__icone,
 .ap-item--aprovado .ap-item__estado {
-  color: var(--status-approved-solid);
+  /* Verde mais escuro que o --status-approved-solid: contraste AA também sobre o fundo do item ativo. */
+  color: #006e2e;
 }
 
 .ap-item--pendencia .ap-item__icone,
 .ap-item--pendencia .ap-item__estado {
-  color: var(--color-danger);
+  /* Vermelho mais escuro que o --color-danger: contraste AA no branco e no fundo do item ativo. */
+  color: #c0174c;
 }
 
 /* Detalhe */
@@ -452,12 +454,13 @@
 }
 
 .ap-btn--success {
-  background: #00a63e;
+  /* #00a63e não alcança 4,5:1 com texto branco. */
+  background: #008236;
   color: #fff;
 }
 
 .ap-btn--success:hover:not(:disabled) {
-  background: #008a33;
+  background: #006b2c;
 }
 
 .ap-btn--danger {
@@ -646,4 +649,30 @@
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--color-bg);
+}
+
+/* Contraste AA do texto secundário sobre fundos coloridos (item ativo e comentário de pendência). */
+.ap-item--ativo .ap-item__estado,
+.ap-comentario--pendencia .ap-comentario__cab {
+  color: #4b5563;
+}
+
+.ap-item--ativo.ap-item--aprovado .ap-item__estado {
+  color: #006e2e;
+}
+
+.ap-item--ativo.ap-item--pendencia .ap-item__estado {
+  color: #c0174c;
+}
+
+.ap-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

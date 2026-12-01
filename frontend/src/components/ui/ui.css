@@ -476,3 +476,136 @@
     max-width: none;
   }
 }
+
+/* Tabela que vira lista de cartões quando não cabe (painel, Meus processos, Minhas assinaturas).
+   Decide pela largura disponível para a tabela (container query), não pela tela: vale para celular,
+   tablet e notebook pequeno. O invólucro da tabela leva .ap-tabela-container (ou
+   .ap-tabela-container--larga, para tabelas com muitas colunas); cada célula leva o nome da coluna
+   em data-rotulo, e a célula de ação, a classe ap-tabela-cartoes__acao. */
+.ap-tabela-container {
+  container: tabela / inline-size;
+}
+
+.ap-tabela-container--larga {
+  container: tabela-larga / inline-size;
+}
+
+@container tabela (max-width: 760px) {
+  table.ap-tabela-cartoes,
+  table.ap-tabela-cartoes tbody,
+  table.ap-tabela-cartoes tr {
+    display: block;
+    width: 100%;
+  }
+
+  table.ap-tabela-cartoes thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  table.ap-tabela-cartoes tbody tr {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--color-surface);
+  }
+
+  table.ap-tabela-cartoes tbody tr:hover {
+    background: var(--color-surface);
+  }
+
+  table.ap-tabela-cartoes tbody th,
+  table.ap-tabela-cartoes tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  table.ap-tabela-cartoes [data-rotulo]::before {
+    content: attr(data-rotulo);
+    color: var(--color-text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  table.ap-tabela-cartoes td.ap-tabela-cartoes__acao {
+    padding-top: 10px;
+  }
+
+  table.ap-tabela-cartoes td.ap-tabela-cartoes__acao > * {
+    flex: 1;
+    justify-content: center;
+    min-height: 40px;
+  }
+}
+
+@container tabela-larga (max-width: 960px) {
+  table.ap-tabela-cartoes,
+  table.ap-tabela-cartoes tbody,
+  table.ap-tabela-cartoes tr {
+    display: block;
+    width: 100%;
+  }
+
+  table.ap-tabela-cartoes thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  table.ap-tabela-cartoes tbody tr {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--color-surface);
+  }
+
+  table.ap-tabela-cartoes tbody tr:hover {
+    background: var(--color-surface);
+  }
+
+  table.ap-tabela-cartoes tbody th,
+  table.ap-tabela-cartoes tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  table.ap-tabela-cartoes [data-rotulo]::before {
+    content: attr(data-rotulo);
+    color: var(--color-text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  table.ap-tabela-cartoes td.ap-tabela-cartoes__acao {
+    padding-top: 10px;
+  }
+
+  table.ap-tabela-cartoes td.ap-tabela-cartoes__acao > * {
+    flex: 1;
+    justify-content: center;
+    min-height: 40px;
+  }
+}
