@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { escopoProcesso } from '../auth/escopo-processo.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { registrosDeAcesso } from '../auditoria/acesso-estagiarios.js';
 import { TRANSICOES, podeTransicionar, type AcaoProcesso } from './maquina-estados.js';
 import { pendenciasTce } from '../tce/tce-dados.js';
@@ -47,6 +48,7 @@ export class ProcessosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly notificacoes: NotificacoesService,
   ) {}
 
   criar(dto: CriarProcessoDto, usuario: UsuarioAutenticado) {
@@ -168,16 +170,21 @@ export class ProcessosService {
 
   // em_analise -> pendencia e aprovado -> pendencia (erro achado depois de
   // aprovar), gravando o motivo na mesma transação. Coordenação.
-  apontarPendencia(id: string, dto: ApontarPendenciaDto, usuario: UsuarioAutenticado) {
-    return this.transicionar(id, 'apontar_pendencia', usuario, {
+  // O aviso ao representante sai depois do commit (falha de e-mail não desfaz).
+  async apontarPendencia(id: string, dto: ApontarPendenciaDto, usuario: UsuarioAutenticado) {
+    const processo = await this.transicionar(id, 'apontar_pendencia', usuario, {
       observacaoAnalise: dto.motivo,
     });
+    await this.notificacoes.notificarStatus(id, 'pendencia');
+    return processo;
   }
 
   // em_analise -> aprovado. Coordenação. A ida para aguardando_assinaturas é do
   // módulo de assinaturas (POST /assinaturas/processos/:id/iniciar).
-  aprovar(id: string, usuario: UsuarioAutenticado) {
-    return this.transicionar(id, 'aprovar', usuario);
+  async aprovar(id: string, usuario: UsuarioAutenticado) {
+    const processo = await this.transicionar(id, 'aprovar', usuario);
+    await this.notificacoes.notificarStatus(id, 'aprovado');
+    return processo;
   }
 
   // Ordem das checagens: perfil (403), escopo (404), status (409).

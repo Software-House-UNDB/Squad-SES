@@ -15,6 +15,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StorageService } from '../../storage/storage.service.js';
 import { calcularSha256 } from '../documentos/arquivo.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import {
   AssinaturasService,
   LINK_VALIDADE_MS,
@@ -122,14 +123,16 @@ function montar(config: Record<string, string | undefined> = CONFIG) {
   };
   const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() };
   const email = { enviar: vi.fn() };
+  const notificacoes = { notificarStatus: vi.fn().mockResolvedValue(undefined) };
   const service = new AssinaturasService(
     prisma as unknown as PrismaService,
     auditoria as unknown as AuditoriaService,
     email as unknown as EmailService,
     { get: (nome: string) => config[nome] } as unknown as ConfigService,
     storage as unknown as StorageService,
+    notificacoes as unknown as NotificacoesService,
   );
-  return { service, tx, prisma, auditoria, email, storage };
+  return { service, tx, prisma, auditoria, email, storage, notificacoes };
 }
 
 // Token válido no formato; o findUnique decide o que ele "é".
@@ -946,7 +949,7 @@ describe('AssinaturasService.assinarPorLink', () => {
     });
 
   it('grava as evidências com o hash calculado agora, consome o código e audita', async () => {
-    const { service, prisma, tx, storage, auditoria } = montar();
+    const { service, prisma, tx, storage, auditoria, notificacoes } = montar();
     prisma.signatario.findUnique.mockResolvedValue(await comOtp());
 
     const resposta = await service.assinarPorLink(TOKEN, CODIGO, EVIDENCIA);
@@ -983,6 +986,7 @@ describe('AssinaturasService.assinarPorLink', () => {
       codigoValidacao: '7K3M-9QX2-HV4T',
       processoConcluido: false,
     });
+    expect(notificacoes.notificarStatus).not.toHaveBeenCalled();
   });
 
   it('trava o processo antes de contar quem falta', async () => {
@@ -1002,7 +1006,7 @@ describe('AssinaturasService.assinarPorLink', () => {
   });
 
   it('a última assinatura conclui o processo na mesma transação e audita a transição', async () => {
-    const { service, prisma, tx, auditoria } = montar();
+    const { service, prisma, tx, auditoria, notificacoes } = montar();
     prisma.signatario.findUnique.mockResolvedValue(await comOtp());
     tx.signatario.count.mockResolvedValue(0);
 
@@ -1020,6 +1024,8 @@ describe('AssinaturasService.assinarPorLink', () => {
       dadosDepois: { status: StatusProcesso.concluido },
     });
     expect(resposta.processoConcluido).toBe(true);
+    // Aviso ao representante só depois do commit da conclusão (linha 81).
+    expect(notificacoes.notificarStatus).toHaveBeenCalledWith('p1', 'concluido');
   });
 
   it('recusa se o PDF no storage não confere com o hash do upload', async () => {

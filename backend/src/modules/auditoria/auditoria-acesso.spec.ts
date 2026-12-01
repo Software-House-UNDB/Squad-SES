@@ -5,6 +5,7 @@ import type { StorageService } from '../../storage/storage.service.js';
 import { EstagiariosService } from '../processos/estagiarios.service.js';
 import type { ProcessosService } from '../processos/processos.service.js';
 import { ProcessosService as ProcessosServiceReal } from '../processos/processos.service.js';
+import type { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { registrosDeAcesso } from './acesso-estagiarios.js';
 import { AuditoriaService } from './auditoria.service.js';
 
@@ -104,6 +105,7 @@ describe('leitura de estagiários registra ACESSO', () => {
       processosReal: new ProcessosServiceReal(
         prisma as unknown as PrismaService,
         auditoria as unknown as AuditoriaService,
+        { notificarStatus: vi.fn() } as unknown as NotificacoesService,
       ),
     };
   };
