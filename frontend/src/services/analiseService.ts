@@ -112,6 +112,29 @@ const ROTULO_TIPO: Record<string, string> = {
 
 export const rotuloDoTipo = (tipo: string) => ROTULO_TIPO[tipo] ?? tipo;
 
+/**
+ * L82-19: o documento do menor e o do responsável vão com o mesmo tipo. Quando o estagiário tem
+ * mais de um documento pessoal, eles são numerados na ordem de envio, sem adivinhar qual é de quem.
+ * Devolve o rótulo numerado por id do documento.
+ */
+function numerarDocumentosPessoais(documentos: DocumentoApi[]): Map<string, string> {
+  const porEstagiario = new Map<string, DocumentoApi[]>();
+  for (const d of documentos) {
+    if (d.tipo !== 'documento_pessoal' || !d.estagiarioId) continue;
+    porEstagiario.set(d.estagiarioId, [...(porEstagiario.get(d.estagiarioId) ?? []), d]);
+  }
+  const rotulos = new Map<string, string>();
+  for (const grupo of porEstagiario.values()) {
+    if (grupo.length < 2) continue;
+    grupo
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
+      .forEach((d, i) =>
+        rotulos.set(d.id, `${rotuloDoTipo(d.tipo)} (${i + 1} de ${grupo.length})`),
+      );
+  }
+  return rotulos;
+}
+
 // --- Erros da API → erros da tela ---
 
 function traduzirErro(e: unknown): never {
@@ -223,6 +246,7 @@ export function montarProcesso(
 
   // Pacote da UNDB: o que o criador do processo enviou. TCEs e retorno são da SES.
   const doPacote = documentos.filter((d) => d.enviadoPorId === p.criadoPorId);
+  const numerados = numerarDocumentosPessoais(doPacote);
 
   const docs = doPacote.map((d): DocumentoAnalise => {
     const daqui = comentarios
@@ -244,7 +268,7 @@ export function montarProcesso(
 
     return {
       id: d.id,
-      rotulo: rotuloDoTipo(d.tipo),
+      rotulo: numerados.get(d.id) ?? rotuloDoTipo(d.tipo),
       tipo: d.tipo,
       ...(d.estagiarioId && nomeDoEstagiario.has(d.estagiarioId)
         ? { estagiario: nomeDoEstagiario.get(d.estagiarioId) }

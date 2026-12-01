@@ -115,6 +115,39 @@ describe('montarProcesso: decisão por documento derivada dos comentários (unit
     expect(p.documentos.map((d) => d.decisao)).toEqual(['pendencia', 'aprovado']);
   });
 
+  it('numera os documentos pessoais repetidos do mesmo estagiário (L82-19)', () => {
+    const pessoal = (id: string, estagiarioId: string, criadoEm: string) =>
+      documento(id, { tipo: 'documento_pessoal', estagiarioId, criadoEm });
+    const p = montarProcesso(
+      {
+        ...processoBase,
+        estagiarios: [
+          { id: 'e1', nome: 'Ana' },
+          { id: 'e2', nome: 'Bia' },
+        ],
+        status: 'em_analise',
+        enviadoEm: '2026-11-10T10:00:00.000Z',
+      },
+      [
+        pessoal('bia-2', 'e2', '2026-10-02T10:00:00.000Z'),
+        pessoal('ana', 'e1', '2026-10-01T10:00:00.000Z'),
+        pessoal('bia-1', 'e2', '2026-10-01T10:00:00.000Z'),
+        documento('declaracao', { tipo: 'declaracao', estagiarioId: 'e2' }),
+      ],
+      [pendencia('bia-2', '2026-11-11T10:00:00.000Z')],
+    );
+    expect(Object.fromEntries(p.documentos.map((d) => [d.id, d.rotulo]))).toEqual({
+      'bia-1': 'Documentos pessoais (1 de 2)',
+      'bia-2': 'Documentos pessoais (2 de 2)',
+      ana: 'Documentos pessoais',
+      declaracao: 'Declaração do responsável',
+    });
+    // O motivo que vai para a UNDB diz qual dos dois tem a pendência.
+    expect(motivoDaDevolucao(p.documentos)).toContain(
+      '- Documentos pessoais (2 de 2) (Bia): Corrigir',
+    );
+  });
+
   it('o motivo da devolução lista as pendências e respeita o limite da API', () => {
     const p = montarProcesso(
       { ...processoBase, status: 'em_analise', enviadoEm: '2026-11-10T10:00:00.000Z' },
