@@ -11,6 +11,7 @@ import MinhasAssinaturas from './pages/MinhasAssinaturas/MinhasAssinaturas.tsx';
 import MeusProcessos from './pages/MeusProcessos/MeusProcessos.tsx';
 import NovoProcesso from './pages/NovoProcesso/NovoProcesso.tsx';
 import ListaProcessos from './pages/Processos/ListaProcessos.tsx';
+import TermoUso from './pages/TermoUso/TermoUso.tsx';
 import ValidarDocumento from './pages/Validar/ValidarDocumento.tsx';
 import ProtectedRoute from './routes/ProtectedRoute.tsx';
 import RootRedirect from './routes/RootRedirect.tsx';
@@ -31,6 +32,9 @@ export default function App() {
 
       {/* Qualquer usuário autenticado */}
       <Route element={<ProtectedRoute />}>
+        {/* Primeiro acesso: aceite do termo de uso (LGPD), fora do menu do sistema. */}
+        <Route path="/termo-de-uso" element={<TermoUso />} />
+
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Dashboard />} />
 

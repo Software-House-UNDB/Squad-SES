@@ -1,0 +1,237 @@
+/* Figma #16 "Acesso/02 · Termo de uso e política de privacidade (aceite)": shell público + card. */
+.termo-uso {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: #f8f9fc;
+  color: var(--color-text);
+}
+
+.termo-uso__header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 12px 48px;
+  background: var(--color-surface);
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.termo-uso__divisor {
+  width: 1px;
+  height: 32px;
+  background: #e5e7eb;
+}
+
+.termo-uso__contexto {
+  font-size: 14px;
+  font-weight: 500;
+  color: #4a5565;
+}
+
+.termo-uso__conteudo {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 48px 16px;
+}
+
+.termo-uso__card {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.termo-uso__icone {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 12px;
+  border-radius: 999px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.termo-uso__titulo {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 32px;
+  color: #111827;
+}
+
+.termo-uso__titulo:focus {
+  outline: none;
+}
+
+.termo-uso__titulo:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.termo-uso__subtitulo,
+.termo-uso__versao {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: #4a5565;
+}
+
+.termo-uso__versao {
+  margin-top: -8px;
+  font-size: 13px;
+}
+
+.termo-uso__aviso {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff8e6;
+  border: 1px solid #f5c451;
+  color: #7a4d00;
+  font-size: 14px;
+}
+
+.termo-uso__texto {
+  height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.termo-uso__texto:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.termo-uso__texto p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: #4a5565;
+}
+
+.termo-uso__secao {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #111827;
+}
+
+.termo-uso__aceite {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: #111827;
+  cursor: pointer;
+}
+
+.termo-uso__aceite input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.termo-uso__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.termo-uso__botao {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #e4e4e7;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: #27272a;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.termo-uso__botao--primario {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.termo-uso__botao--primario:hover:not(:disabled) {
+  background: var(--color-primary-dark);
+}
+
+.termo-uso__botao:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.termo-uso__botao:focus-visible,
+.termo-uso__link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.termo-uso__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.termo-uso__rodape {
+  padding: 10px 16px;
+  background: var(--color-surface);
+  border-top: 1px solid #e5e7eb;
+  font-size: 14px;
+  text-align: center;
+  color: #4a5565;
+}
+
+@media (max-width: 600px) {
+  .termo-uso__header {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+
+  .termo-uso__conteudo {
+    padding: 24px 12px;
+  }
+
+  .termo-uso__card {
+    padding: 20px;
+  }
+
+  .termo-uso__texto {
+    height: 50svh;
+  }
+
+  .termo-uso__acoes {
+    flex-direction: column-reverse;
+  }
+
+  .termo-uso__botao {
+    width: 100%;
+  }
+}

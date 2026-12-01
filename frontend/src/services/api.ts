@@ -3,7 +3,9 @@ import {
   clearSession,
   getAccessToken,
   getRefreshToken,
+  marcarTermoPendente,
   saveTokens,
+  TERMO_PENDENTE_EVENT,
   UNAUTHORIZED_EVENT,
 } from '../auth/session.ts';
 import type { Tokens } from '../types/auth.ts';
@@ -37,13 +39,17 @@ function refreshAccessToken(): Promise<string> {
   return refreshing;
 }
 
-function ehSenhaInvalida(error: AxiosError): boolean {
+// Código estável que o backend manda no corpo dos erros (`erro`), quando houver.
+export function codigoDoErro(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
   const dados = error.response?.data;
-  return (
-    typeof dados === 'object' &&
-    dados !== null &&
-    (dados as { erro?: unknown }).erro === 'senha_invalida'
-  );
+  const erro =
+    typeof dados === 'object' && dados !== null ? (dados as { erro?: unknown }).erro : undefined;
+  return typeof erro === 'string' ? erro : undefined;
+}
+
+function ehSenhaInvalida(error: AxiosError): boolean {
+  return codigoDoErro(error) === 'senha_invalida';
 }
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
@@ -51,6 +57,13 @@ type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    // Com EXIGIR_PRIMEIRO_ACESSO=true, o backend recusa tudo até o aceite do termo: leva para a tela dele.
+    if (error.response?.status === 403 && codigoDoErro(error) === 'primeiro_acesso_pendente') {
+      marcarTermoPendente();
+      window.dispatchEvent(new Event(TERMO_PENDENTE_EVENT));
+      throw error;
+    }
+
     const original = error.config as RetriableConfig | undefined;
     // 401 sem token enviado é o próprio login com credenciais inválidas: não é sessão expirada.
     const wasAuthenticated = Boolean(original?.headers?.Authorization);
