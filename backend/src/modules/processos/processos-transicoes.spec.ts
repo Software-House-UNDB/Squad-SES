@@ -16,6 +16,7 @@ import {
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { ApontarPendenciaDto } from './dto/processo.dto.js';
+import type { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import { ProcessosService } from './processos.service.js';
 
 const COORDENACAO = { id: 'coord', perfil: Perfil.COORDENACAO_SES, instituicao: 'SES-MA' };
@@ -95,8 +96,13 @@ function montar(
     $transaction: (operacao: (cliente: typeof tx) => unknown) => operacao(tx),
   } as unknown as PrismaService;
   const auditoria = { registrar: vi.fn() } as unknown as AuditoriaService;
-  const service = new ProcessosService(prisma, auditoria);
-  return { tx, auditoria, service, atual: () => processo };
+  const notificacoes = { notificarStatus: vi.fn().mockResolvedValue(undefined) };
+  const service = new ProcessosService(
+    prisma,
+    auditoria,
+    notificacoes as unknown as NotificacoesService,
+  );
+  return { tx, auditoria, notificacoes, service, atual: () => processo };
 }
 
 const erroDe = (promessa: Promise<unknown>) => promessa.catch((e: unknown) => e);
@@ -426,6 +432,54 @@ describe('ProcessosService: barramento do pacote incompleto no enviar (RF-08)', 
     await service.iniciarAnalise('p1', COORDENACAO);
 
     expect(tx.documento.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProcessosService: aviso ao representante depois da transição (linha 81)', () => {
+  it('aprovar avisa "aprovado" depois de gravar a transição', async () => {
+    const { tx, notificacoes, service } = montar({ status: StatusProcesso.em_analise });
+
+    await service.aprovar('p1', COORDENACAO);
+
+    expect(notificacoes.notificarStatus).toHaveBeenCalledWith('p1', 'aprovado');
+    // Depois do UPDATE (transição já gravada), nunca antes.
+    expect(tx.processo.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      notificacoes.notificarStatus.mock.invocationCallOrder[0],
+    );
+  });
+
+  it.each([StatusProcesso.em_analise, StatusProcesso.aprovado])(
+    'pendência a partir de %s avisa "pendencia"',
+    async (status) => {
+      const { notificacoes, service } = montar({ status });
+
+      await service.apontarPendencia('p1', { motivo: 'Apólice vencida' }, COORDENACAO);
+
+      expect(notificacoes.notificarStatus).toHaveBeenCalledWith('p1', 'pendencia');
+    },
+  );
+
+  it('transição recusada não avisa ninguém', async () => {
+    const { notificacoes, service } = montar({ status: StatusProcesso.rascunho });
+
+    await erroDe(service.aprovar('p1', COORDENACAO));
+
+    expect(notificacoes.notificarStatus).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['enviar', (s: ProcessosService) => s.enviar('p1', REPRESENTANTE), StatusProcesso.rascunho],
+    [
+      'iniciarAnalise',
+      (s: ProcessosService) => s.iniciarAnalise('p1', COORDENACAO),
+      StatusProcesso.enviado,
+    ],
+  ] as const)('%s não avisa o representante', async (_acao, chamar, status) => {
+    const { notificacoes, service } = montar({ status });
+
+    await chamar(service);
+
+    expect(notificacoes.notificarStatus).not.toHaveBeenCalled();
   });
 });
 
