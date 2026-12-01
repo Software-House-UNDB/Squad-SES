@@ -239,6 +239,7 @@ function Documento({ resultado }: { resultado: ResultadoValidacao }) {
         key={resultado.codigo}
         codigo={resultado.codigo}
         hashDocumento={resultado.documento.hashSha256}
+        descricao={resultado.documento.descricao}
       />
     </>
   );
@@ -250,8 +251,17 @@ type EstadoConferencia =
   | { fase: 'pronto'; nome: string; resultado: ConferenciaArquivo }
   | { fase: 'erro'; mensagem: string };
 
-function ConferirCopia({ codigo, hashDocumento }: { codigo: string; hashDocumento: string }) {
+function ConferirCopia({
+  codigo,
+  hashDocumento,
+  descricao,
+}: {
+  codigo: string;
+  hashDocumento: string;
+  descricao: string;
+}) {
   const idCampo = useId();
+  const idAjuda = useId();
   const [estado, setEstado] = useState<EstadoConferencia>({ fase: 'parado' });
 
   async function escolher(evento: ChangeEvent<HTMLInputElement>) {
@@ -279,6 +289,12 @@ function ConferirCopia({ codigo, hashDocumento }: { codigo: string; hashDocument
         Selecione o PDF que você recebeu para saber se ele é idêntico ao documento assinado. A
         conferência é feita no seu navegador e o arquivo não é enviado.
       </p>
+      {/* L105: o dossiê do processo (#100) traz capa e evidências em volta do
+          documento; é outro arquivo, e o hash nunca bate com o do assinado. */}
+      <p id={idAjuda} className="validar__texto validar__ajuda">
+        Envie o PDF do próprio {descricao}, e não o dossiê do processo: o dossiê junta capa e página
+        de evidências ao documento, é outro arquivo e não confere aqui.
+      </p>
       <label htmlFor={idCampo} className="validar__arquivo">
         <FileCheck2 aria-hidden size={18} />
         {estado.fase === 'conferindo' ? 'Conferindo…' : 'Selecionar PDF'}
@@ -290,6 +306,7 @@ function ConferirCopia({ codigo, hashDocumento }: { codigo: string; hashDocument
         className="validar__arquivo-input"
         onChange={escolher}
         disabled={estado.fase === 'conferindo'}
+        aria-describedby={idAjuda}
       />
 
       <div aria-live="polite">
@@ -301,7 +318,8 @@ function ConferirCopia({ codigo, hashDocumento }: { codigo: string; hashDocument
           ) : (
             <Aviso icone="erro" titulo="A cópia não confere">
               {estado.nome} é diferente do documento assinado: pode ter sido alterado ou ser outro
-              arquivo.
+              arquivo. Se você enviou o dossiê do processo, envie o PDF do {descricao} no lugar
+              dele.
               <span className="validar__mono validar__hash validar__hash--pequeno">
                 SHA-256 do arquivo: {estado.resultado.hashArquivo}
               </span>

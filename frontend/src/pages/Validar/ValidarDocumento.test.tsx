@@ -126,6 +126,17 @@ describe('página pública /validar', () => {
     expect(pedidos).toEqual([]);
   });
 
+  it('avisa que a conferência é com o PDF do documento, não com o dossiê (L105)', async () => {
+    servidor({ status: 200, data: assinado });
+    renderApp('/validar/ABCD-EFGH-JKMN');
+    await screen.findByText('Documento válido');
+
+    // A ajuda é a descrição acessível do campo de arquivo.
+    expect(screen.getByLabelText('Selecionar PDF')).toHaveAccessibleDescription(
+      'Envie o PDF do próprio Termo de Compromisso de Estágio, e não o dossiê do processo: o dossiê junta capa e página de evidências ao documento, é outro arquivo e não confere aqui.',
+    );
+  });
+
   it('cópia idêntica confere, cópia alterada não', async () => {
     servidor({ status: 200, data: assinado });
     const user = userEvent.setup();
@@ -138,7 +149,9 @@ describe('página pública /validar', () => {
 
     await user.upload(campo, new File(['abd'], 'tce-editado.pdf', { type: 'application/pdf' }));
     expect(await screen.findByText('A cópia não confere')).toBeInTheDocument();
-    expect(screen.getByText(/tce-editado\.pdf é diferente/)).toBeInTheDocument();
+    expect(screen.getByText(/tce-editado\.pdf é diferente/)).toHaveTextContent(
+      'Se você enviou o dossiê do processo, envie o PDF do Termo de Compromisso de Estágio no lugar dele.',
+    );
     await waitFor(() => expect(pedidos).toEqual(['GET /validacao/ABCDEFGHJKMN']));
   });
 });
