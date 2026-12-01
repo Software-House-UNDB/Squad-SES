@@ -62,6 +62,12 @@ describe('montarProcesso: decisão por documento derivada dos comentários (unit
     expect(p.documentos.find((d) => d.id === 'b')?.decisao).toBe('aprovado');
   });
 
+  it('rascunho fica sem data de envio (a de criação não vale como envio)', () => {
+    const p = montarProcesso({ ...processoBase, status: 'rascunho', enviadoEm: null }, [], []);
+    expect(p.enviadoEm).toBeNull();
+    expect(p.criadoEm).toBe(processoBase.criadoEm);
+  });
+
   it('documento novo de uma rodada de reenvio volta a "não analisado"', () => {
     const p = montarProcesso(
       { ...processoBase, status: 'enviado', enviadoEm: '2026-11-10T10:00:00.000Z' },

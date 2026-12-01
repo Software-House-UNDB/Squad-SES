@@ -31,6 +31,7 @@ function processo(status: ProcessoAnalise['status']): ProcessoAnalise {
     status,
     criadoPorId: 'rep-1',
     instituicao: 'UNDB',
+    criadoEm: '2026-10-30T10:00:00.000Z',
     enviadoEm: '2026-11-01T10:00:00.000Z',
     estagiarios: 1,
     listaEstagiarios: [{ id: 'e1', nome: 'Ana Souza' }],

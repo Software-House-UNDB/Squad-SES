@@ -1,7 +1,7 @@
 import { CircleCheck, Play, Undo2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge.tsx';
 import {
-  formatarData,
+  textoDaData,
   podeAprovarProcesso,
   podeDevolverProcesso,
   progresso,
@@ -19,7 +19,14 @@ interface Props {
 }
 
 /** Cabeçalho do processo: status, andamento da análise e as ações que mudam o status. */
-export default function ResumoAnalise({ processo, ocupado, erro, onIniciar, onAprovar, onDevolver }: Props) {
+export default function ResumoAnalise({
+  processo,
+  ocupado,
+  erro,
+  onIniciar,
+  onAprovar,
+  onDevolver,
+}: Props) {
   const { analisados, total } = progresso(processo.documentos);
   const percentual = total === 0 ? 0 : Math.round((analisados / total) * 100);
   const { status, documentos } = processo;
@@ -30,8 +37,7 @@ export default function ResumoAnalise({ processo, ocupado, erro, onIniciar, onAp
         <div className="ap-resumo__linha">
           <Badge variant={STATUS_PROCESSO_VARIANT[status]}>{STATUS_PROCESSO_LABEL[status]}</Badge>
           <span className="ap-resumo__meta">
-            {processo.instituicao} · {processo.estagiarios} estagiário(s) · enviado em{' '}
-            {formatarData(processo.enviadoEm)}
+            {processo.instituicao} · {processo.estagiarios} estagiário(s) · {textoDaData(processo)}
           </span>
         </div>
         <div className="ap-progresso">
@@ -53,7 +59,12 @@ export default function ResumoAnalise({ processo, ocupado, erro, onIniciar, onAp
 
       <div className="ap-resumo__acoes">
         {status === 'enviado' && (
-          <button type="button" className="ap-btn ap-btn--primary" disabled={ocupado} onClick={onIniciar}>
+          <button
+            type="button"
+            className="ap-btn ap-btn--primary"
+            disabled={ocupado}
+            onClick={onIniciar}
+          >
             <Play size={16} aria-hidden="true" /> Iniciar análise
           </button>
         )}
@@ -79,7 +90,9 @@ export default function ResumoAnalise({ processo, ocupado, erro, onIniciar, onAp
         )}
       </div>
 
-      {status === 'enviado' && <p className="ap-dica">Inicie a análise para decidir os documentos.</p>}
+      {status === 'enviado' && (
+        <p className="ap-dica">Inicie a análise para decidir os documentos.</p>
+      )}
       {status === 'em_analise' && !podeAprovarProcesso(status, documentos) && (
         <p className="ap-dica">
           Para aprovar o processo, todos os documentos precisam estar aprovados (RF-08).

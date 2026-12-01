@@ -2,6 +2,7 @@
 // Funções puras: a tela só pergunta "posso?"; a máquina de estados de verdade fica no backend.
 
 import type { StatusProcesso } from '../../domain/processo.ts';
+import { formatarData } from '../../lib/data.ts';
 
 export type DecisaoDoc = 'pendente' | 'aprovado' | 'pendencia';
 
@@ -51,7 +52,9 @@ export interface ProcessoAnalise {
   /** Quem criou o processo (representante da UNDB); separa o pacote da UNDB do retorno da SES. */
   criadoPorId: string;
   instituicao: string;
-  enviadoEm: string;
+  criadoEm: string;
+  /** `null` = rascunho: o processo ainda não foi enviado à SES. */
+  enviadoEm: string | null;
   estagiarios: number;
   /** Estagiários do lote (id e nome), para conferir os TCEs gerados. */
   listaEstagiarios?: { id: string; nome: string }[];
@@ -77,7 +80,14 @@ export function tcesCompletos(p: ProcessoAnalise): boolean {
   return lista.length > 0 && lista.every((e) => comTce.has(e.id));
 }
 
-export { formatarData } from '../../lib/data.ts';
+export { formatarData };
+
+/** Data do resumo do processo. Rascunho não foi enviado: mostra quando foi criado. */
+export function textoDaData(p: Pick<ProcessoAnalise, 'criadoEm' | 'enviadoEm'>): string {
+  return p.enviadoEm
+    ? `enviado em ${formatarData(p.enviadoEm)}`
+    : `rascunho criado em ${formatarData(p.criadoEm)}`;
+}
 
 export const DECISAO_LABEL: Record<DecisaoDoc, string> = {
   pendente: 'Não analisado',
@@ -166,7 +176,8 @@ export interface ResumoProcesso {
   id: string;
   numero: string;
   status: StatusProcesso;
-  enviadoEm: string;
+  criadoEm: string;
+  enviadoEm: string | null;
   estagiarios: number;
   totalDocumentos: number;
   analisados: number;
@@ -178,6 +189,7 @@ export function resumirProcesso(p: ProcessoAnalise): ResumoProcesso {
     id: p.id,
     numero: p.numero,
     status: p.status,
+    criadoEm: p.criadoEm,
     enviadoEm: p.enviadoEm,
     estagiarios: p.estagiarios,
     totalDocumentos: p.documentos.length,
@@ -189,7 +201,6 @@ export function resumirProcesso(p: ProcessoAnalise): ResumoProcesso {
 /** Devolvidos primeiro (são os que pedem ação do representante); depois o mais recente. */
 export function ordenarResumos(lista: ResumoProcesso[]): ResumoProcesso[] {
   const devolvido = (r: ResumoProcesso) => (r.status === 'pendencia' ? 0 : 1);
-  return [...lista].sort(
-    (a, b) => devolvido(a) - devolvido(b) || b.enviadoEm.localeCompare(a.enviadoEm),
-  );
+  const data = (r: ResumoProcesso) => r.enviadoEm ?? r.criadoEm;
+  return [...lista].sort((a, b) => devolvido(a) - devolvido(b) || data(b).localeCompare(data(a)));
 }

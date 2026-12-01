@@ -7,7 +7,11 @@ import { queryClient } from '../../lib/queryClient.ts';
 import * as servico from '../../services/analiseService.ts';
 import { ArquivoRecusadoError } from '../../services/uploadService.ts';
 import { loginAs, renderWithProviders } from '../../test-utils.tsx';
-import { reiniciarServidorFalso, usarServidorFalso } from '../../test/servidorFalsoAnalise.ts';
+import {
+  reiniciarServidorFalso,
+  tornarRascunho,
+  usarServidorFalso,
+} from '../../test/servidorFalsoAnalise.ts';
 import CorrecaoProcesso from './CorrecaoProcesso.tsx';
 
 vi.mock('../../services/retornoService.ts', () => ({
@@ -57,6 +61,13 @@ describe('CorrecaoProcesso', () => {
     vi.mocked(servico.buscarProcessoParaAnalise).mockClear();
     vi.mocked(servico.substituirDocumento).mockClear();
     vi.mocked(servico.reenviarProcesso).mockClear();
+  });
+
+  it('rascunho mostra a data de criação, não de envio', async () => {
+    tornarRascunho('demo');
+    abrir('demo');
+    expect(await screen.findByText(/rascunho criado em 01\/10\/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/enviado em/)).not.toBeInTheDocument();
   });
 
   it('mostra o motivo da pendência só nos documentos devolvidos e trava o reenvio', async () => {

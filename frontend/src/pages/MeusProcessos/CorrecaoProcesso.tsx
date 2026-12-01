@@ -19,7 +19,7 @@ import { ArquivoRecusadoError } from '../../services/uploadService.ts';
 import {
   agruparDocumentos,
   documentosComPendencia,
-  formatarData,
+  textoDaData,
   podeReenviar,
   type ProcessoAnalise,
 } from '../AnaliseProcesso/analise.ts';
@@ -226,8 +226,8 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
                 {STATUS_PROCESSO_LABEL[status]}
               </Badge>
               <span className="ap-resumo__meta">
-                {processo.instituicao} · {processo.estagiarios} estagiário(s) · enviado em{' '}
-                {formatarData(processo.enviadoEm)}
+                {processo.instituicao} · {processo.estagiarios} estagiário(s) ·{' '}
+                {textoDaData(processo)}
               </span>
             </div>
           </div>

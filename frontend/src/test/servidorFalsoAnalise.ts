@@ -215,6 +215,12 @@ export function reiniciarServidorFalso() {
   }
 }
 
+/** Transforma um processo de exemplo em rascunho (nunca enviado). */
+export function tornarRascunho(id: string) {
+  processos[id].status = 'rascunho';
+  processos[id].enviadoEm = null;
+}
+
 // --- Respostas ---
 
 class Falha {
