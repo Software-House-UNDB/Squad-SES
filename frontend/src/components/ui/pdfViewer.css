@@ -64,12 +64,16 @@
 .pdf-viewer__paginas {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* Com align-items: center, a página mais larga que a área (zoom) ficava com o lado esquerdo
+     fora do alcance da rolagem. A centralização é feita pela margem da página. */
+  align-items: flex-start;
   gap: 12px;
 }
 
 .pdf-viewer__pagina {
   max-width: none;
+  flex-shrink: 0;
+  margin-inline: auto;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
 }

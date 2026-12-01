@@ -34,7 +34,10 @@ const abrir = (id: string) => {
 };
 
 const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome });
-const naLista = (nome: RegExp) => within(screen.getByRole('navigation', { name: 'Documentos do processo' })).getByRole('button', { name: nome });
+const naLista = (nome: RegExp) =>
+  within(screen.getByRole('navigation', { name: 'Documentos do processo' })).getByRole('button', {
+    name: nome,
+  });
 
 describe('AnaliseProcesso — id hostil na URL', () => {
   beforeEach(() => {
@@ -44,10 +47,13 @@ describe('AnaliseProcesso — id hostil na URL', () => {
     usarServidorFalso();
   });
 
-  it.each(['__proto__', 'constructor', 'toString'])('id "%s" é processo não encontrado, sem quebrar a tela', async (id) => {
-    abrir(id);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Processo não encontrado.');
-  });
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'id "%s" é processo não encontrado, sem quebrar a tela',
+    async (id) => {
+      abrir(id);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Processo não encontrado.');
+    },
+  );
 
   it('ao trocar de processo, a confirmação aberta do anterior não fica na tela', async () => {
     loginAs('COORDENACAO_SES');
@@ -92,7 +98,11 @@ describe('AnaliseProcesso', () => {
     // O aviso aparece uma vez, no resumo; os documentos não o repetem.
     const aviso = screen.getAllByText(/Inicie a análise para decidir/);
     expect(aviso).toHaveLength(1);
-    expect(within(screen.getByRole('region', { name: 'Resumo da análise' })).getByText(/Inicie a análise para decidir/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Resumo da análise' })).getByText(
+        /Inicie a análise para decidir/,
+      ),
+    ).toBeInTheDocument();
     await userEvent.click(naLista(/Apólice de seguro/));
     expect(screen.getAllByText(/Inicie a análise para decidir/)).toHaveLength(1);
 
@@ -150,7 +160,9 @@ describe('AnaliseProcesso', () => {
     const dialogo = await screen.findByRole('dialog');
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar aprovação' }));
     // Fica em `aprovado` (RF-07): a coordenação gera os TCEs antes de iniciar as assinaturas.
-    expect((await screen.findAllByText(/gere os TCEs e inicie as assinaturas no quadro/i)).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText(/gere os TCEs e inicie as assinaturas no quadro/i)).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText('Aguardando assinaturas')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprovar processo' })).not.toBeInTheDocument();
@@ -182,7 +194,10 @@ describe('AnaliseProcesso', () => {
     await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     await userEvent.click(naLista(/Ana Souza/));
     await userEvent.click(botao('Adicionar observação'));
-    await userEvent.type(screen.getByLabelText('Adicionar observação'), 'Foto um pouco escura, mas legível');
+    await userEvent.type(
+      screen.getByLabelText('Adicionar observação'),
+      'Foto um pouco escura, mas legível',
+    );
     await userEvent.click(botao('Enviar'));
     expect(await screen.findByText('Foto um pouco escura, mas legível')).toBeInTheDocument();
     expect(screen.getByText('3 de 7 analisados')).toBeInTheDocument();
@@ -198,7 +213,11 @@ describe('AnaliseProcesso', () => {
       await waitFor(() => expect(screen.getByText(`${i + 1} de 7 analisados`)).toBeInTheDocument());
     }
     await userEvent.click(botao('Aprovar processo'));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmar aprovação' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Confirmar aprovação',
+      }),
+    );
 
     expect(await screen.findByRole('button', { name: 'Iniciar assinaturas' })).toBeDisabled();
     await userEvent.click(botao('Gerar TCEs'));
@@ -232,6 +251,9 @@ describe('AnaliseProcesso', () => {
     expect((await screen.findAllByText('Pendência')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Aprovar documento' })).not.toBeInTheDocument();
     expect(screen.getByText(/aguardando a correção da UNDB/i)).toBeInTheDocument();
+    // A API não manda e-mail na devolução: a tela não pode dizer que a UNDB foi avisada.
+    expect(screen.queryByText(/A UNDB foi avisada/)).not.toBeInTheDocument();
+    expect(screen.getByText(/O sistema não envia e-mail neste passo/)).toBeInTheDocument();
   });
 
   it('processo já aprovado abre somente leitura', async () => {
@@ -260,20 +282,26 @@ describe('AnaliseProcesso', () => {
     await screen.findByRole('heading', { name: 'Processo EM-ANALI' });
     vi.mocked(servico.concluirAnalise).mockRejectedValueOnce(new Error('rede'));
     await userEvent.click(botao('Devolver com pendência'));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Devolver processo' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Devolver processo' }),
+    );
     expect(await screen.findByText(/Não foi possível concluir a análise/)).toBeInTheDocument();
     expect(screen.getAllByText('Em análise').length).toBeGreaterThan(0);
   });
 
   it('processo aguardando assinaturas mostra o envio de retorno da SES; enviado não mostra', async () => {
     abrir('aprovado');
-    expect(await screen.findByRole('heading', { name: 'Documentos de retorno da SES' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Documentos de retorno da SES' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enviar retorno' })).toBeInTheDocument();
   });
 
   it('processo enviado não mostra a área de retorno da SES', async () => {
     abrir('demo');
     await screen.findByRole('heading', { name: 'Processo DEMO' });
-    expect(screen.queryByRole('heading', { name: 'Documentos de retorno da SES' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Documentos de retorno da SES' }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -16,11 +16,7 @@ import {
   ProcessoNaoEncontradoError,
   TransicaoInvalidaError,
 } from '../../services/analiseService.ts';
-import {
-  podeDecidir,
-  type DocumentoAnalise,
-  type ProcessoAnalise,
-} from './analise.ts';
+import { podeDecidir, type DocumentoAnalise, type ProcessoAnalise } from './analise.ts';
 import type { StatusProcesso } from '../../domain/processo.ts';
 import DetalheDocumento from './DetalheDocumento.tsx';
 import ListaDocumentos from './ListaDocumentos.tsx';
@@ -31,7 +27,7 @@ import './analiseProcesso.css';
 // Mesma regra do backend (regras-comentario.ts): a coordenação comenta até a aprovação.
 const STATUS_COM_OBSERVACAO: readonly StatusProcesso[] = ['enviado', 'em_analise', 'pendencia'];
 
-const MSG_ERRO_CARGA ='Não foi possível carregar o processo. Confira a conexão e tente de novo.';
+const MSG_ERRO_CARGA = 'Não foi possível carregar o processo. Confira a conexão e tente de novo.';
 const MSG_ERRO_ACAO = 'Não foi possível concluir a análise. Nada foi alterado; tente de novo.';
 const MSG_STATUS_MUDOU =
   'O status deste processo mudou. Recarregue a página para ver a situação atual.';
@@ -117,7 +113,11 @@ function AnaliseDoProcesso({ id }: { id: string }) {
         {cabecalho}
         <section className="ap-card ap-estado ap-estado--erro" role="alert">
           <p>{naoExiste ? 'Processo não encontrado.' : MSG_ERRO_CARGA}</p>
-          <button type="button" className="ap-btn ap-btn--secondary" onClick={() => consulta.refetch()}>
+          <button
+            type="button"
+            className="ap-btn ap-btn--secondary"
+            onClick={() => consulta.refetch()}
+          >
             Tentar de novo
           </button>
         </section>
@@ -182,7 +182,8 @@ function AnaliseDoProcesso({ id }: { id: string }) {
         : {
             variant: 'rejected',
             title: 'Processo devolvido',
-            message: 'A UNDB foi avisada e deve corrigir os documentos com pendência.',
+            message:
+              'A UNDB vê as pendências em "Meus processos". O sistema não envia e-mail neste passo.',
           },
     );
   }
@@ -221,7 +222,10 @@ function AnaliseDoProcesso({ id }: { id: string }) {
               onPendencia={(texto) => apontarPendencia(selecionado, texto)}
               onObservacao={
                 STATUS_COM_OBSERVACAO.includes(processo.status)
-                  ? async (texto) => (await executar(() => comentarDocumento(id, selecionado.id, 'observacao', texto))) !== null
+                  ? async (texto) =>
+                      (await executar(() =>
+                        comentarDocumento(id, selecionado.id, 'observacao', texto),
+                      )) !== null
                   : undefined
               }
             />
@@ -244,18 +248,26 @@ function AnaliseDoProcesso({ id }: { id: string }) {
           onClose={() => setConfirmacao(null)}
           footer={
             <>
-              <button type="button" className="ap-btn ap-btn--ghost" onClick={() => setConfirmacao(null)}>
+              <button
+                type="button"
+                className="ap-btn ap-btn--ghost"
+                onClick={() => setConfirmacao(null)}
+              >
                 Cancelar
               </button>
-              <button type="button" className="ap-btn ap-btn--success" onClick={() => concluir('aprovado')}>
+              <button
+                type="button"
+                className="ap-btn ap-btn--success"
+                onClick={() => concluir('aprovado')}
+              >
                 Confirmar aprovação
               </button>
             </>
           }
         >
           <p className="ap-modal-texto">
-            Todos os {documentos.length} documentos estão aprovados. Ao confirmar, o processo segue para
-            a geração dos TCEs e a coleta das assinaturas.
+            Todos os {documentos.length} documentos estão aprovados. Ao confirmar, o processo segue
+            para a geração dos TCEs e a coleta das assinaturas.
           </p>
         </Modal>
       )}
@@ -267,10 +279,18 @@ function AnaliseDoProcesso({ id }: { id: string }) {
           onClose={() => setConfirmacao(null)}
           footer={
             <>
-              <button type="button" className="ap-btn ap-btn--ghost" onClick={() => setConfirmacao(null)}>
+              <button
+                type="button"
+                className="ap-btn ap-btn--ghost"
+                onClick={() => setConfirmacao(null)}
+              >
                 Cancelar
               </button>
-              <button type="button" className="ap-btn ap-btn--danger" onClick={() => concluir('pendencia')}>
+              <button
+                type="button"
+                className="ap-btn ap-btn--danger"
+                onClick={() => concluir('pendencia')}
+              >
                 Devolver processo
               </button>
             </>
@@ -285,7 +305,10 @@ function AnaliseDoProcesso({ id }: { id: string }) {
                   {d.estagiario ? ` (${d.estagiario})` : ''}
                 </strong>
                 {d.comentarios.filter((c) => c.tipo === 'pendencia').at(-1)?.texto && (
-                  <span> — {d.comentarios.filter((c) => c.tipo === 'pendencia').at(-1)?.texto}</span>
+                  <span>
+                    {' '}
+                    — {d.comentarios.filter((c) => c.tipo === 'pendencia').at(-1)?.texto}
+                  </span>
                 )}
               </li>
             ))}

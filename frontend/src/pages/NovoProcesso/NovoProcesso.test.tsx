@@ -466,6 +466,9 @@ describe('Novo processo de documentação', () => {
       expect(await screen.findByRole('heading', { name: 'Processo enviado' })).toBeInTheDocument();
       expect(screen.getByText('Enviado')).toBeInTheDocument();
       expect(screen.getByText(/1 estagiário\(s\) · 4 documento\(s\)/)).toBeInTheDocument();
+      // A API não manda e-mail no envio: a tela não pode dizer que mandou.
+      expect(screen.queryByText(/avisada por e-mail/)).not.toBeInTheDocument();
+      expect(screen.getByText(/já aparece no painel da coordenação/)).toBeInTheDocument();
     });
 
     it('não envia duas vezes com duplo clique', async () => {
@@ -546,10 +549,18 @@ describe('Novo processo de documentação', () => {
       await screen.findByRole('heading', { name: 'Processo enviado' });
 
       const [dados] = enviarMock.mock.calls[0];
-      expect(dados.processo).toMatchObject({ tipoEstagio: 'obrigatorio', supervisorNome: 'Maria Supervisora' });
+      expect(dados.processo).toMatchObject({
+        tipoEstagio: 'obrigatorio',
+        supervisorNome: 'Maria Supervisora',
+      });
       expect(dados.estagiarios.map((e) => e.nome)).toEqual(['Ana Souza']);
       expect(Object.keys(dados.arquivos).sort()).toEqual(
-        ['apolice', 'lista_indicados', 'plano_atividades', '529.982.247-25|documento_pessoal'].sort(),
+        [
+          'apolice',
+          'lista_indicados',
+          'plano_atividades',
+          '529.982.247-25|documento_pessoal',
+        ].sort(),
       );
       expect(dados.arquivos.apolice).toBeInstanceOf(File);
     });
@@ -571,10 +582,14 @@ describe('Novo processo de documentação', () => {
       await completarPacoteDeUmEstagiario();
       await userEvent.click(botaoEnviar());
 
-      expect(await screen.findByRole('progressbar', { name: 'Enviando Apólice de seguro' })).toHaveValue(40);
+      expect(
+        await screen.findByRole('progressbar', { name: 'Enviando Apólice de seguro' }),
+      ).toHaveValue(40);
       await userEvent.click(screen.getByRole('button', { name: 'Cancelar envio' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(/Alguns arquivos não foram enviados/);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /Alguns arquivos não foram enviados/,
+      );
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
       expect(botaoEnviar()).toBeEnabled();
     });
@@ -603,7 +618,9 @@ describe('Novo processo de documentação', () => {
 
     it('o 409 de um arquivo explica o motivo no próprio documento', async () => {
       enviarMock.mockImplementation(async (_dados, _retomada, executar) => {
-        const ok = await executar('plano_atividades', () => Promise.reject(new ArquivoRepetidoError()));
+        const ok = await executar('plano_atividades', () =>
+          Promise.reject(new ArquivoRepetidoError()),
+        );
         if (!ok) throw new UploadsIncompletosError();
       });
       abrir();

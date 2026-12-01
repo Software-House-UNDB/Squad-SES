@@ -1,7 +1,12 @@
 // Servidor falso, em memória, das rotas que as telas de análise usam. Segue as regras do backend
 // (máquina de estados, quem comenta o quê, visibilidade das pendências, arquivo repetido) para os
 // testes das telas exercitarem o mesmo caminho da produção: tela → serviço → axios → "API".
-import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import {
+  AxiosError,
+  AxiosHeaders,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import { loadUsuario } from '../auth/session.ts';
 import { api } from '../services/api.ts';
 import { esquecerMarcacoes } from '../services/analiseService.ts';
@@ -75,10 +80,18 @@ const marcarTempo = () => new Date((agora += 60_000)).toISOString();
 function hashDe(texto: string): string {
   let h = 0;
   for (const c of texto) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return Array.from({ length: 8 }, (_, i) => ((h ^ (i * 2654435761)) >>> 0).toString(16).padStart(8, '0')).join('');
+  return Array.from({ length: 8 }, (_, i) =>
+    ((h ^ (i * 2654435761)) >>> 0).toString(16).padStart(8, '0'),
+  ).join('');
 }
 
-function doc(processoId: string, chave: string, tipo: string, estagiarioId: string | null, criadoEm: string): Documento {
+function doc(
+  processoId: string,
+  chave: string,
+  tipo: string,
+  estagiarioId: string | null,
+  criadoEm: string,
+): Documento {
   return {
     id: `${processoId}:${chave}`,
     processoId,
@@ -148,9 +161,24 @@ export function reiniciarServidorFalso() {
   };
   documentos = Object.keys(processos).flatMap((id) => pacote(id, antes));
   comentarios = [
-    pendencia('em-analise', 'apolice', 'A apólice está vencida. Envie a vigente.', '2026-11-12T14:05:00.000Z'),
-    pendencia('devolvido', 'apolice', 'A apólice está vencida. Envie a vigente.', '2026-11-14T10:30:00.000Z'),
-    pendencia('devolvido', 'declaracao-resp-bia', 'Falta a assinatura do responsável na declaração.', '2026-11-14T10:30:00.000Z'),
+    pendencia(
+      'em-analise',
+      'apolice',
+      'A apólice está vencida. Envie a vigente.',
+      '2026-11-12T14:05:00.000Z',
+    ),
+    pendencia(
+      'devolvido',
+      'apolice',
+      'A apólice está vencida. Envie a vigente.',
+      '2026-11-14T10:30:00.000Z',
+    ),
+    pendencia(
+      'devolvido',
+      'declaracao-resp-bia',
+      'Falta a assinatura do responsável na declaração.',
+      '2026-11-14T10:30:00.000Z',
+    ),
   ];
   // Aguardando assinaturas: um TCE por estagiário, gerado pela SES, com 4 signatários.
   signatarios = [];
@@ -223,7 +251,12 @@ const REGRAS_COMENTARIO: Record<Comentario['tipo'], { perfil: string; status: St
   resposta: { perfil: 'REPRESENTANTE_UNDB', status: ['pendencia'] },
 };
 
-async function rotear(metodo: string, url: string, params: Record<string, unknown>, corpo: unknown): Promise<unknown> {
+async function rotear(
+  metodo: string,
+  url: string,
+  params: Record<string, unknown>,
+  corpo: unknown,
+): Promise<unknown> {
   const partes = url.replace(/^\/+/, '').split('/').map(decodeURIComponent);
   const perfil = perfilAtual();
 
@@ -235,11 +268,13 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
       .filter((p) => !status || p.status === status);
     const pagina = Number(params.pagina ?? 1);
     const limite = Number(params.limite ?? 20);
-    const itens = lista.slice((pagina - 1) * limite, pagina * limite).map(({ estagiarios, ...p }) => ({
-      ...p,
-      _count: { estagiarios: estagiarios.length },
-      criadoPor: { nome: 'Representante UNDB' },
-    }));
+    const itens = lista
+      .slice((pagina - 1) * limite, pagina * limite)
+      .map(({ estagiarios, ...p }) => ({
+        ...p,
+        _count: { estagiarios: estagiarios.length },
+        criadoPor: { nome: 'Representante UNDB' },
+      }));
     return { itens, total: lista.length, pagina, limite };
   }
 
@@ -251,17 +286,20 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
     if (partes.length === 3 && metodo === 'post' && partes[2] in TRANSICOES) {
       const regra = TRANSICOES[partes[2]];
       if (perfil !== regra.perfil) throw new Falha(403, { message: 'perfil' });
-      if (!regra.de.includes(p.status)) throw conflito('transicao_invalida', `Processo em ${p.status} não pode`);
+      if (!regra.de.includes(p.status))
+        throw conflito('transicao_invalida', `Processo em ${p.status} não pode`);
       p.status = regra.para;
       p.atualizadoEm = marcarTempo();
       if (partes[2] === 'enviar') p.enviadoEm = p.atualizadoEm;
-      if (partes[2] === 'pendencia') p.observacaoAnalise = String((corpo as { motivo?: unknown })?.motivo ?? '');
+      if (partes[2] === 'pendencia')
+        p.observacaoAnalise = String((corpo as { motivo?: unknown })?.motivo ?? '');
       return p;
     }
 
     if (partes[2] === 'documentos') {
       // GET /processos/:id/documentos
-      if (partes.length === 3 && metodo === 'get') return documentos.filter((d) => d.processoId === p.id);
+      if (partes.length === 3 && metodo === 'get')
+        return documentos.filter((d) => d.processoId === p.id);
 
       // POST /processos/:id/documentos (multipart)
       if (partes.length === 3 && metodo === 'post') {
@@ -300,7 +338,8 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
       if (partes.length === 4 && metodo === 'delete') {
         const antes = documentos.length;
         documentos = documentos.filter((d) => !(d.processoId === p.id && d.id === partes[3]));
-        if (documentos.length === antes) throw new Falha(404, { message: 'Documento não encontrado' });
+        if (documentos.length === antes)
+          throw new Falha(404, { message: 'Documento não encontrado' });
         for (const c of comentarios) if (c.documentoId === partes[3]) c.documentoId = null;
         return null;
       }
@@ -310,7 +349,8 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
         const { tipo, texto } = corpo as { tipo: Comentario['tipo']; texto: string };
         const regra = REGRAS_COMENTARIO[tipo];
         if (perfil !== regra.perfil) throw new Falha(403, { message: 'perfil' });
-        if (!regra.status.includes(p.status)) throw conflito('status_invalido', `Processo em ${p.status}`);
+        if (!regra.status.includes(p.status))
+          throw conflito('status_invalido', `Processo em ${p.status}`);
         if (!documentos.some((d) => d.id === partes[3] && d.processoId === p.id)) {
           throw new Falha(404, { message: 'Documento não encontrado' });
         }
@@ -333,7 +373,8 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
 
     // GET /processos/:id/comentarios — a UNDB não vê as anotações da SES durante a análise.
     if (partes.length === 3 && partes[2] === 'comentarios' && metodo === 'get') {
-      const rascunhoDaSes = perfil !== 'COORDENACAO_SES' && ['enviado', 'em_analise'].includes(p.status);
+      const rascunhoDaSes =
+        perfil !== 'COORDENACAO_SES' && ['enviado', 'em_analise'].includes(p.status);
       return comentarios
         .filter((c) => c.processoId === p.id)
         .filter((c) => !rascunhoDaSes || c.tipo === 'resposta');
@@ -342,7 +383,9 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
     // POST /processos/:id/tces
     if (partes.length === 3 && partes[2] === 'tces' && metodo === 'post') {
       if (p.status !== 'aprovado') throw conflito('status_invalido', `Processo em ${p.status}`);
-      documentos = documentos.filter((d) => !(d.processoId === p.id && d.tipo === 'termo_compromisso'));
+      documentos = documentos.filter(
+        (d) => !(d.processoId === p.id && d.tipo === 'termo_compromisso'),
+      );
       for (const e of p.estagiarios) {
         documentos.push({
           ...doc(p.id, `tce-${e.id}-${++sequencia}`, 'termo_compromisso', e.id, marcarTempo()),
@@ -357,7 +400,9 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
     const p = obter(partes[2]);
     if (partes.length === 4 && partes[3] === 'iniciar' && metodo === 'post') {
       if (p.status !== 'aprovado') throw conflito('transicao_invalida', `Processo em ${p.status}`);
-      const tces = documentos.filter((d) => d.processoId === p.id && d.tipo === 'termo_compromisso');
+      const tces = documentos.filter(
+        (d) => d.processoId === p.id && d.tipo === 'termo_compromisso',
+      );
       if (tces.length < p.estagiarios.length) {
         throw new Falha(400, { erro: 'assinatura_incompleta', pendencias: ['TCE não gerado'] });
       }
@@ -387,16 +432,23 @@ async function rotear(metodo: string, url: string, params: Record<string, unknow
                 linkEnviadoEm: '2026-11-02T10:00:00.000Z',
                 tokenExpiraEm: '2026-11-09T10:00:00.000Z',
                 assinatura: s.assinado
-                  ? { assinadoEm: '2026-11-03T10:00:00.000Z', metodo: 'OTP', nivel: 'SIMPLES', hashSha256: d.hashSha256 }
+                  ? {
+                      assinadoEm: '2026-11-03T10:00:00.000Z',
+                      metodo: 'OTP',
+                      nivel: 'SIMPLES',
+                      hashSha256: d.hashSha256,
+                    }
                   : null,
               })),
           })),
       };
     }
-    if (partes.length === 4 && partes[3] === 'reenviar-links' && metodo === 'post') return { reenviados: 1 };
+    if (partes.length === 4 && partes[3] === 'reenviar-links' && metodo === 'post')
+      return { enviados: 1, falhas: [] };
   }
 
-  if (partes[0] === 'assinaturas' && partes[1] === 'signatarios' && partes[3] === 'reenviar-link') return {};
+  if (partes[0] === 'assinaturas' && partes[1] === 'signatarios' && partes[3] === 'reenviar-link')
+    return {};
 
   throw new Falha(404, { message: `rota sem servidor falso: ${metodo.toUpperCase()} ${url}` });
 }
@@ -415,12 +467,23 @@ export function usarServidorFalso() {
       config,
     });
     try {
-      const data = await rotear(metodo, config.url ?? '', (config.params ?? {}) as Record<string, unknown>, corpo);
+      const data = await rotear(
+        metodo,
+        config.url ?? '',
+        (config.params ?? {}) as Record<string, unknown>,
+        corpo,
+      );
       return resposta(structuredClone(data), metodo === 'delete' ? 204 : 200);
     } catch (e) {
       if (!(e instanceof Falha)) throw e;
       const r = resposta(e.corpo, e.status);
-      throw new AxiosError(`Request failed with status code ${e.status}`, AxiosError.ERR_BAD_REQUEST, config, null, r);
+      throw new AxiosError(
+        `Request failed with status code ${e.status}`,
+        AxiosError.ERR_BAD_REQUEST,
+        config,
+        null,
+        r,
+      );
     }
   };
 }

@@ -11,6 +11,8 @@ export const ZOOM_PASSO = 0.25;
  * legível e dá nitidez em telas de densidade maior (HiDPI) sem pesar o canvas.
  */
 const ESCALA_BASE = 1.4;
+/** Pixels do canvas por pixel de tela: acima de 2 o ganho é pouco e a memória do celular pesa. */
+const DENSIDADE_MAXIMA = 2;
 
 interface PdfViewerProps {
   /** URL do PDF (normalmente uma URL assinada do storage). */
@@ -30,9 +32,7 @@ interface PdfViewerProps {
 }
 
 type Estado =
-  | { fase: 'carregando' }
-  | { fase: 'pronto'; paginas: number }
-  | { fase: 'erro'; mensagem: string };
+  { fase: 'carregando' } | { fase: 'pronto'; paginas: number } | { fase: 'erro'; mensagem: string };
 
 const MSG_ERRO =
   'Não foi possível abrir o PDF. Verifique a conexão e tente de novo; se o problema continuar, o link pode ter expirado.';
@@ -79,7 +79,8 @@ export default function PdfViewer({
         setPaginaAtual(paginas.length);
       } else {
         // Página que ocupa o terço de cima da área visível.
-        const referencia = area.scrollTop + area.clientHeight / 3 - (paginasRef.current?.offsetTop ?? 0);
+        const referencia =
+          area.scrollTop + area.clientHeight / 3 - (paginasRef.current?.offsetTop ?? 0);
         let atual = 1;
         for (let i = 0; i < paginas.length; i++) {
           if ((paginas[i] as HTMLElement).offsetTop <= referencia) atual = i + 1;
@@ -158,13 +159,21 @@ export default function PdfViewer({
           const viewport = pagina.getViewport({ scale: Math.min(ESCALA_BASE, ajuste) * zoom });
           const canvas = document.createElement('canvas');
           canvas.className = 'pdf-viewer__pagina';
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
+          // Em telas de alta densidade o canvas precisa de mais pixels que o tamanho exibido, senão
+          // o texto sai borrado (a leitura obrigatória é feita principalmente no celular).
+          const densidade = Math.min(window.devicePixelRatio || 1, DENSIDADE_MAXIMA);
+          canvas.width = Math.floor(viewport.width * densidade);
+          canvas.height = Math.floor(viewport.height * densidade);
+          canvas.style.width = `${Math.floor(viewport.width)}px`;
+          canvas.style.height = `${Math.floor(viewport.height)}px`;
           canvas.setAttribute('role', 'img');
           canvas.setAttribute('aria-label', `${titulo}, página ${n} de ${pdf.numPages}`);
           container.appendChild(canvas);
           const contexto = canvas.getContext('2d');
-          if (contexto) await pagina.render({ canvasContext: contexto, viewport }).promise;
+          const transform = densidade === 1 ? undefined : [densidade, 0, 0, densidade, 0, 0];
+          if (contexto) {
+            await pagina.render({ canvasContext: contexto, viewport, transform }).promise;
+          }
         }
         if (cancelado) return;
         desenhado.current = true;
@@ -238,10 +247,14 @@ export default function PdfViewer({
         {estado.fase === 'erro' && (
           <div className="pdf-viewer__msg pdf-viewer__msg--erro" role="alert">
             <p>{estado.mensagem}</p>
-            <button type="button" className="pdf-viewer__botao" onClick={() => {
+            <button
+              type="button"
+              className="pdf-viewer__botao"
+              onClick={() => {
                 setEstado({ fase: 'carregando' });
                 setTentativa((t) => t + 1);
-              }}>
+              }}
+            >
               Tentar de novo
             </button>
           </div>
