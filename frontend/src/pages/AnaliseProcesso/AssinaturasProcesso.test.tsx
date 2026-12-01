@@ -176,3 +176,75 @@ describe('AssinaturasProcesso — Iniciar assinaturas', () => {
     expect(screen.queryByText(/os links foram enviados/)).not.toBeInTheDocument();
   });
 });
+
+describe('AssinaturasProcesso — validade do link', () => {
+  beforeEach(() => {
+    clearSession();
+    queryClient.clear();
+  });
+
+  const signatario = (
+    tokenExpiraEm: string,
+    assinatura: assinaturas.SignatarioDoDocumento['assinatura'] = null,
+  ): assinaturas.SignatarioDoDocumento => ({
+    id: 's1',
+    papel: 'SUPERVISOR',
+    nome: 'Carla Dias',
+    email: 'carla@exemplo.test',
+    usuarioId: null,
+    linkEnviadoEm: '2026-01-01T10:00:00.000Z',
+    tokenExpiraEm,
+    assinatura,
+  });
+
+  function abrirCom(s: assinaturas.SignatarioDoDocumento, podeAgir = true) {
+    vi.mocked(assinaturas.listarAssinaturas).mockResolvedValueOnce({
+      id: 'p1',
+      status: 'aguardando_assinaturas',
+      documentos: [
+        {
+          id: 'tce-1',
+          tipo: 'termo_compromisso',
+          nomeArquivo: 'tce.pdf',
+          estagiarioId: 'e1',
+          codigoValidacao: null,
+          signatarios: [s],
+        },
+      ],
+    });
+    abrir('aguardando_assinaturas', podeAgir);
+  }
+
+  it('link vencido aparece destacado e continua com o reenvio', async () => {
+    abrirCom(signatario('2026-01-08T13:00:00.000Z'));
+    const aviso = await screen.findByText(/^Link vencido em 08\/01\/2026/);
+    expect(aviso).toHaveClass('ap-erro');
+    expect(screen.queryByText(/vale até/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reenviar link' })).toBeEnabled();
+  });
+
+  it('quem não pode agir também vê que o link venceu', async () => {
+    abrirCom(signatario('2026-01-08T13:00:00.000Z'), false);
+    expect(await screen.findByText(/^Link vencido em/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reenviar link' })).not.toBeInTheDocument();
+  });
+
+  it('link dentro do prazo mostra até quando vale', async () => {
+    abrirCom(signatario('2999-01-08T13:00:00.000Z'));
+    expect(await screen.findByText(/Link enviado em .* vale até 08\/01\/2999/)).toBeInTheDocument();
+    expect(screen.queryByText(/Link vencido/)).not.toBeInTheDocument();
+  });
+
+  it('quem já assinou não aparece com link vencido', async () => {
+    abrirCom(
+      signatario('2026-01-08T13:00:00.000Z', {
+        assinadoEm: '2026-01-02T10:00:00.000Z',
+        metodo: 'OTP',
+        nivel: 'SIMPLES',
+        hashSha256: 'a'.repeat(64),
+      }),
+    );
+    expect(await screen.findByText(/^Assinou em/)).toBeInTheDocument();
+    expect(screen.queryByText(/Link vencido/)).not.toBeInTheDocument();
+  });
+});

@@ -222,6 +222,7 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                     <LinhaSignatario
                       key={s.id}
                       s={s}
+                      consultadoEm={assinaturas.dataUpdatedAt}
                       podeReenviar={podeAgir && status === 'aguardando_assinaturas'}
                       ocupado={ocupado}
                       onReenviar={() =>
@@ -281,29 +282,38 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
 
 function LinhaSignatario({
   s,
+  consultadoEm,
   podeReenviar,
   ocupado,
   onReenviar,
 }: {
   s: SignatarioDoDocumento;
+  /** Quando a lista veio da API: o vencimento do link é medido contra esse instante. */
+  consultadoEm: number;
   podeReenviar: boolean;
   ocupado: boolean;
   onReenviar: () => void;
 }) {
   const assinou = s.assinatura;
+  const vencidoEm =
+    !assinou && s.tokenExpiraEm && Date.parse(s.tokenExpiraEm) < consultadoEm
+      ? s.tokenExpiraEm
+      : null;
   return (
     <li className="ap-assinaturas__signatario">
       <div>
         <strong>{s.nome}</strong>{' '}
         <span className="ap-resumo__meta">· {PAPEL_ROTULO[s.papel] ?? s.papel}</span>
-        <p className="ap-resumo__meta">
+        <p className={vencidoEm ? 'ap-erro' : 'ap-resumo__meta'}>
           {assinou
             ? `Assinou em ${dataHora(assinou.assinadoEm)} · ${assinou.metodo === 'SENHA' ? 'senha' : 'código por e-mail (OTP)'}`
-            : s.linkEnviadoEm
-              ? `Link enviado em ${formatarData(s.linkEnviadoEm)}${s.tokenExpiraEm ? ` · vale até ${dataHora(s.tokenExpiraEm)}` : ''}`
-              : s.papel === 'REPRESENTANTE_UNDB'
-                ? 'Assina logado no sistema'
-                : 'Link ainda não enviado'}
+            : vencidoEm
+              ? `Link vencido em ${dataHora(vencidoEm)}`
+              : s.linkEnviadoEm
+                ? `Link enviado em ${formatarData(s.linkEnviadoEm)}${s.tokenExpiraEm ? ` · vale até ${dataHora(s.tokenExpiraEm)}` : ''}`
+                : s.papel === 'REPRESENTANTE_UNDB'
+                  ? 'Assina logado no sistema'
+                  : 'Link ainda não enviado'}
         </p>
       </div>
       {assinou ? (
