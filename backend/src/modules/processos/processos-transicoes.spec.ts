@@ -160,9 +160,36 @@ describe('ProcessosService: transições permitidas', () => {
       acao: 'TRANSICAO',
       entidade: 'processo',
       entidadeId: 'p1',
-      dadosAntes: { status: StatusProcesso.em_analise, observacaoAnalise: 'nota antiga' },
-      dadosDepois: { status: StatusProcesso.pendencia, observacaoAnalise: 'Apólice vencida' },
+      dadosAntes: expect.objectContaining({
+        status: StatusProcesso.em_analise,
+        observacaoAnalise: 'nota antiga',
+      }),
+      dadosDepois: expect.objectContaining({
+        status: StatusProcesso.pendencia,
+        observacaoAnalise: 'Apólice vencida',
+      }),
     });
+  });
+
+  it('cada devolução abre uma rodada nova do lembrete de pendência (L67)', async () => {
+    const lembreteAntigo = new Date('2026-11-20T12:00:00Z');
+    const { service, atual } = montar({
+      status: StatusProcesso.aprovado,
+      lembretePendenciaEm: lembreteAntigo,
+      lembretesPendencia: 5,
+    } as Partial<ProcessoFalso>);
+    const antes = Date.now();
+
+    await service.apontarPendencia('p1', { motivo: 'TCE incompleto' }, COORDENACAO);
+
+    const processo = atual() as ProcessoFalso & {
+      pendenciaEm: Date;
+      lembretePendenciaEm: Date | null;
+      lembretesPendencia: number;
+    };
+    expect(processo.pendenciaEm.getTime()).toBeGreaterThanOrEqual(antes);
+    expect(processo.lembretePendenciaEm).toBeNull();
+    expect(processo.lembretesPendencia).toBe(0);
   });
 
   it.each([StatusProcesso.rascunho, StatusProcesso.pendencia])(

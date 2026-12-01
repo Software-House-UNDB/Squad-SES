@@ -114,24 +114,31 @@ model Usuario {
 }
 
 model Processo {
-  id                String         @id @default(uuid()) @db.Uuid
-  tipoEstagio       TipoEstagio?   @map("tipo_estagio")
-  status            StatusProcesso @default(rascunho)
-  observacaoAnalise String?        @map("observacao_analise")
+  id                  String         @id @default(uuid()) @db.Uuid
+  tipoEstagio         TipoEstagio?   @map("tipo_estagio")
+  status              StatusProcesso @default(rascunho)
+  observacaoAnalise   String?        @map("observacao_analise")
   // Supervisor do campo de estágio. Opcionais no banco; obrigatórios antes
   // do envio para assinatura (regra na aplicação).
-  supervisorNome    String?        @map("supervisor_nome")
-  supervisorEmail   String?        @map("supervisor_email")
-  criadoPorId       String         @map("criado_por_id") @db.Uuid
-  criadoPor         Usuario        @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
-  criadoEm          DateTime       @default(now()) @map("criado_em")
-  atualizadoEm      DateTime       @updatedAt @map("atualizado_em")
+  supervisorNome      String?        @map("supervisor_nome")
+  supervisorEmail     String?        @map("supervisor_email")
+  criadoPorId         String         @map("criado_por_id") @db.Uuid
+  criadoPor           Usuario        @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
+  criadoEm            DateTime       @default(now()) @map("criado_em")
+  atualizadoEm        DateTime       @updatedAt @map("atualizado_em")
   // Último envio à coordenação (rascunho → enviado ou reenvio pendencia → enviado).
   // Marca o início da rodada de análise: as pendências anteriores são da rodada passada.
-  enviadoEm         DateTime?      @map("enviado_em")
-  estagiarios       Estagiario[]
-  documentos        Documento[]
-  comentarios       Comentario[]
+  enviadoEm           DateTime?      @map("enviado_em")
+  // Última devolução com pendência (em_analise/aprovado → pendencia). Início da
+  // contagem do alerta "processo parado em pendência" (L67).
+  pendenciaEm         DateTime?      @map("pendencia_em") @db.Timestamptz(3)
+  // Lembrete ao representante enquanto o processo está em pendência (cron de
+  // lembretes, mesma trava do #83). Zerados a cada nova devolução.
+  lembretePendenciaEm DateTime?      @map("lembrete_pendencia_em") @db.Timestamptz(3)
+  lembretesPendencia  Int            @default(0) @map("lembretes_pendencia")
+  estagiarios         Estagiario[]
+  documentos          Documento[]
+  comentarios         Comentario[]
 
   @@index([status])
   @@index([criadoPorId])

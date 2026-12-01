@@ -14,6 +14,10 @@ import {
   type SignatarioParaLembrete,
 } from '../assinaturas/assinaturas.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import {
+  LembretesPendenciaService,
+  type ResultadoLembretesPendencia,
+} from './lembretes-pendencia.service.js';
 
 // Padrões: lembrete a cada 2 dias úteis sem assinatura, no máximo 5 por signatário.
 const DIAS_UTEIS_PADRAO = 2;
@@ -21,7 +25,15 @@ const MAXIMO_PADRAO = 5;
 
 export type ResultadoLembretes =
   | { executado: false; motivo: 'dia_nao_util'; dia: string }
-  | { executado: true; dia: string; enviados: number; falhas: number };
+  | {
+      executado: true;
+      dia: string;
+      // Lembretes de assinatura (#83).
+      enviados: number;
+      falhas: number;
+      // Lembretes de processo parado em pendência (L67).
+      pendencias: ResultadoLembretesPendencia;
+    };
 
 // Cron diário de lembretes (Sprint 4): signatário de processo em
 // aguardando_assinaturas que não assinou há N dias úteis recebe um lembrete.
@@ -38,6 +50,7 @@ export class LembretesService {
     private readonly assinaturas: AssinaturasService,
     private readonly auditoria: AuditoriaService,
     private readonly config: ConfigService,
+    private readonly pendencias: LembretesPendenciaService,
   ) {
     this.calendario = new CalendarioUtil(this.feriadosExtras());
   }
@@ -109,7 +122,9 @@ export class LembretesService {
     if (pendentes.length > 0) {
       this.logger.log(`Lembretes de ${hoje}: ${enviados} enviados, ${falhas} falhas`);
     }
-    return { executado: true, dia: hoje, enviados, falhas };
+    // Mesmo dia útil e mesmo calendário (FERIADOS_EXTRAS) dos lembretes de assinatura.
+    const pendencias = await this.pendencias.executar(hoje, agora, this.calendario);
+    return { executado: true, dia: hoje, enviados, falhas, pendencias };
   }
 
   private async lembrar(
