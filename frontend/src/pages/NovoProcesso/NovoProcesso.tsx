@@ -45,7 +45,7 @@ const MSG_ERRO_ENVIO =
 type Envio = 'editando' | 'enviando' | 'enviado';
 
 interface ToastState {
-  variant: 'approved' | 'rejected';
+  variant: 'rejected';
   title: string;
   message: string;
   undo?: () => void;
@@ -204,16 +204,6 @@ export default function NovoProcesso() {
     }
   }
 
-  // TODO: persistir o rascunho quando existir o endpoint de rascunho na API.
-  // Hoje só avisa o usuário; nada é salvo.
-  function salvarRascunho() {
-    setToast({
-      variant: 'approved',
-      title: 'Rascunho salvo',
-      message: 'O processo continua como rascunho. Você pode retomar de onde parou.',
-    });
-  }
-
   function novoProcesso() {
     setEstagiarios([]);
     setRascunho(ESTAGIARIO_VAZIO);
@@ -303,7 +293,6 @@ export default function NovoProcesso() {
           podeEnviar={podeEnviar}
           id={id}
           onEnviar={enviar}
-          onSalvarRascunho={salvarRascunho}
         />
       </div>
 

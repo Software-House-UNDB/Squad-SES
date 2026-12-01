@@ -112,11 +112,25 @@ describe('GET /processos', () => {
     expect(body.itens[0]._count).toEqual({ estagiarios: expect.any(Number) });
   });
 
-  it('a coordenação vê os processos de todas as instituições', async () => {
+  it('a coordenação vê os processos enviados de todas as instituições, sem rascunhos', async () => {
+    const enviadoDaOutraIes = (await criarProcesso(outraIes)).id;
+    await mudarStatus(prisma, enviadoDaOutraIes, StatusProcesso.enviado);
+
     const { body } = await coordenacao.get('/processos?limite=100').expect(200);
     const ids = body.itens.map((p: { id: string }) => p.id);
 
-    expect(ids).toEqual(expect.arrayContaining([...doRepresentante, daOutraIes]));
+    expect(ids).toEqual(expect.arrayContaining([doRepresentante[1], enviadoDaOutraIes]));
+    expect(ids).not.toContain(doRepresentante[0]);
+    expect(ids).not.toContain(daOutraIes);
+    expect(body.itens.every((p: { status: string }) => p.status !== 'rascunho')).toBe(true);
+  });
+
+  it('o filtro status=rascunho não reabre os rascunhos para a coordenação', async () => {
+    const { body } = await coordenacao.get('/processos?status=rascunho').expect(200);
+
+    expect(body).toMatchObject({ itens: [], total: 0 });
+    await coordenacao.get(`/processos/${doRepresentante[0]}`).expect(404);
+    await representante.get(`/processos/${doRepresentante[0]}`).expect(200);
   });
 
   it('filtra por status', async () => {

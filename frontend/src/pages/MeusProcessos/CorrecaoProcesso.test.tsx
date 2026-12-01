@@ -364,6 +364,33 @@ describe('CorrecaoProcesso', () => {
     expect(within(cartao(APOLICE)).getByText('Sua resposta')).toBeInTheDocument();
   });
 
+  it('depois de trocar o arquivo, a pendência e a resposta ficam no histórico do processo', async () => {
+    abrir('devolvido');
+    await screen.findByRole('heading', { name: 'Processo DEVOLVID' });
+    expect(screen.queryByRole('region', { name: 'Histórico do processo' })).not.toBeInTheDocument();
+
+    await userEvent.click(within(cartao(APOLICE)).getByRole('button', { name: 'Responder à SES' }));
+    await userEvent.type(
+      within(cartao(APOLICE)).getByLabelText('Responder à SES'),
+      'Segue a apólice vigente',
+    );
+    await userEvent.click(within(cartao(APOLICE)).getByRole('button', { name: 'Enviar' }));
+    await within(cartao(APOLICE)).findByText('Segue a apólice vigente');
+    await userEvent.upload(anexo(APOLICE), pdf());
+
+    const historico = await screen.findByRole('region', { name: 'Histórico do processo' });
+    const itens = within(historico).getAllByRole('listitem');
+    expect(itens).toHaveLength(2);
+    expect(itens[0]).toHaveTextContent(
+      'Pendência · Coordenação SES (Coordenação SES) · 14/11/2026',
+    );
+    expect(itens[0]).toHaveTextContent('A apólice está vencida. Envie a vigente.');
+    expect(itens[1]).toHaveTextContent('Resposta da UNDB · Representante UNDB');
+    expect(itens[1]).toHaveTextContent('20/11/2026');
+    expect(itens[1]).toHaveTextContent('Segue a apólice vigente');
+    expect(within(historico).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('processo devolvido (pendência) não mostra a área de retorno', async () => {
     abrir('devolvido');
     await screen.findByRole('heading', { name: /Processo DEVOLVID/ });

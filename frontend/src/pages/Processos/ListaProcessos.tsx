@@ -13,7 +13,8 @@ import '../AnaliseProcesso/analiseProcesso.css';
 import './processos.css';
 
 const POR_PAGINA = 20;
-// A coordenação não vê rascunhos (escopo do backend): o filtro não oferece esse status.
+// A coordenação não vê rascunhos (lista, total, CSV e detalhe: ver escopo-processo.ts no
+// backend), então o filtro não oferece esse status.
 const FILTROS = STATUS_PROCESSO.filter((s) => s !== 'rascunho');
 
 /** Painel da coordenação SES (RF-20): processos recebidos, com filtro por status e paginação. */

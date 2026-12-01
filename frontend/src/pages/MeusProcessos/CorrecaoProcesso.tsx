@@ -31,6 +31,7 @@ import {
 import { MSG_ARQUIVO_REPETIDO, validarArquivo } from '../NovoProcesso/pacote.ts';
 import '../AnaliseProcesso/analiseProcesso.css';
 import RetornoSES from '../AnaliseProcesso/RetornoSES.tsx';
+import HistoricoProcesso from '../AnaliseProcesso/HistoricoProcesso.tsx';
 import DocumentoCorrecao from './DocumentoCorrecao.tsx';
 import './meusProcessos.css';
 
@@ -279,6 +280,8 @@ function CorrecaoDoProcesso({ id }: { id: string }) {
             </section>
           ))}
         </div>
+
+        <HistoricoProcesso comentarios={processo.historico ?? []} />
 
         <RetornoSES processoId={id} status={status} criadoPorId={processo.criadoPorId} />
       </div>

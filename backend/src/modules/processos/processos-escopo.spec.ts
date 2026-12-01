@@ -24,7 +24,11 @@ type Linha = {
 
 // Banco em memória que aplica o where de verdade: sem isso o teste não provaria o escopo.
 function bancoCom(linhas: Linha[]) {
-  const casa = (linha: Linha, where: Record<string, unknown> = {}) => {
+  const casa = (linha: Linha, where: Record<string, unknown> = {}): boolean => {
+    if (where.AND && !casa(linha, where.AND as Record<string, unknown>)) return false;
+    const status = where.status as StatusProcesso | { not: StatusProcesso } | undefined;
+    if (typeof status === 'string' && linha.status !== status) return false;
+    if (typeof status === 'object' && linha.status === status.not) return false;
     const id = where.id as string | { in: string[] } | undefined;
     if (typeof id === 'string' && linha.id !== id) return false;
     if (id && typeof id === 'object' && !id.in.includes(linha.id)) return false;
@@ -52,9 +56,14 @@ function bancoCom(linhas: Linha[]) {
     $transaction: (operacao: unknown) =>
       typeof operacao === 'function' ? operacao(tx) : Promise.all(operacao as Promise<unknown>[]),
   } as unknown as PrismaService;
-  const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() } as unknown as AuditoriaService;
+  const auditoria = { registrar: vi.fn(), registrarAcesso: vi.fn() };
   const notificacoes = { notificarStatus: vi.fn() } as unknown as NotificacoesService;
-  return { tx, processo, service: new ProcessosService(prisma, auditoria, notificacoes) };
+  const service = new ProcessosService(
+    prisma,
+    auditoria as unknown as AuditoriaService,
+    notificacoes,
+  );
+  return { tx, processo, auditoria, service };
 }
 
 const processoDe = (
@@ -74,7 +83,7 @@ const processoDe = (
 const BANCO = [
   processoDe('p-undb-a', 'repA', 'UNDB'),
   processoDe('p-undb-b', 'repB', 'UNDB'),
-  processoDe('p-outra', 'repX', 'OUTRA'),
+  processoDe('p-outra', 'repX', 'OUTRA', StatusProcesso.enviado),
 ];
 
 describe('escopo institucional: leitura', () => {
@@ -111,12 +120,57 @@ describe('escopo institucional: leitura', () => {
     expect(resposta.total).toBe(2);
   });
 
-  it('coordenação continua vendo todos os processos, de qualquer IES', async () => {
-    const { service } = bancoCom(BANCO);
+  it('coordenação vê os processos enviados de qualquer IES', async () => {
+    const { service } = bancoCom([
+      processoDe('p-undb', 'repA', 'UNDB', StatusProcesso.enviado),
+      processoDe('p-outra', 'repX', 'OUTRA', StatusProcesso.concluido),
+    ]);
 
     await expect(service.buscar('p-outra', COORDENACAO)).resolves.toMatchObject({ id: 'p-outra' });
     const resposta = await service.listar({ pagina: 1, limite: 20 } as never, COORDENACAO);
-    expect(resposta.total).toBe(3);
+    expect(resposta.total).toBe(2);
+  });
+});
+
+describe('rascunhos: só a instituição que preenche enxerga (L82-15, LGPD)', () => {
+  const COM_RASCUNHO = [
+    processoDe('p-rascunho', 'repA', 'UNDB'),
+    processoDe('p-enviado', 'repA', 'UNDB', StatusProcesso.enviado),
+    processoDe('p-pendencia', 'repA', 'UNDB', StatusProcesso.pendencia),
+  ];
+
+  it.each([
+    ['coordenação, sem filtro', COORDENACAO, undefined, ['p-enviado', 'p-pendencia']],
+    ['coordenação, filtro rascunho', COORDENACAO, StatusProcesso.rascunho, []],
+    ['coordenação, filtro enviado', COORDENACAO, StatusProcesso.enviado, ['p-enviado']],
+    ['representante, sem filtro', REP_A, undefined, ['p-enviado', 'p-pendencia', 'p-rascunho']],
+    ['representante, filtro rascunho', REP_A, StatusProcesso.rascunho, ['p-rascunho']],
+    ['outra IES, filtro rascunho', REP_OUTRA_IES, StatusProcesso.rascunho, []],
+  ])('lista e total: %s', async (_caso, usuario, status, esperados) => {
+    const { service } = bancoCom(COM_RASCUNHO);
+
+    const resposta = await service.listar({ pagina: 1, limite: 20, status } as never, usuario);
+
+    expect(resposta.itens.map((p) => p.id).sort()).toEqual(esperados);
+    expect(resposta.total).toBe(esperados.length);
+  });
+
+  it('coordenação recebe 404 no detalhe e no acesso a um rascunho, sem registrar acesso', async () => {
+    const { service, auditoria } = bancoCom(COM_RASCUNHO);
+
+    await expect(service.buscar('p-rascunho', COORDENACAO)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.garantirAcesso('p-rascunho', COORDENACAO)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(auditoria.registrarAcesso).not.toHaveBeenCalled();
+  });
+
+  it('representante continua abrindo o próprio rascunho', async () => {
+    const { service } = bancoCom(COM_RASCUNHO);
+
+    await expect(service.buscar('p-rascunho', REP_A)).resolves.toMatchObject({ id: 'p-rascunho' });
   });
 });
 
@@ -150,10 +204,12 @@ describe('escopo institucional: edição (opção A)', () => {
   });
 
   it('coordenação só altera processo que ela mesma criou', async () => {
-    const { service, tx } = bancoCom(BANCO);
+    const { service, tx } = bancoCom([
+      processoDe('p-pend', 'repA', 'UNDB', StatusProcesso.pendencia),
+    ]);
 
-    await expect(
-      service.obterEditavel(tx as never, 'p-undb-a', COORDENACAO),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.obterEditavel(tx as never, 'p-pend', COORDENACAO)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });

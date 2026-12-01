@@ -72,9 +72,11 @@ export class ProcessosService {
   }
 
   async listar(filtro: ListarProcessosDto, usuario: UsuarioAutenticado) {
+    // O filtro entra em AND: como chave `status` ele sobrescreveria a do escopo e a
+    // coordenação voltaria a ver rascunhos.
     const where: Prisma.ProcessoWhereInput = {
       ...this.escopo(usuario),
-      status: filtro.status,
+      AND: { status: filtro.status },
     };
     const [itens, total] = await this.prisma.$transaction([
       this.prisma.processo.findMany({

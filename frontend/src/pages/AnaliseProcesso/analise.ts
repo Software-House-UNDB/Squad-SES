@@ -16,6 +16,18 @@ export interface Comentario {
   criadoEm: string;
 }
 
+export const TIPO_COMENTARIO_LABEL: Record<TipoComentario, string> = {
+  pendencia: 'Pendência',
+  observacao: 'Observação',
+  resposta: 'Resposta da UNDB',
+};
+
+/** Comentário que perdeu o documento: o arquivo foi substituído ou removido. */
+export interface ComentarioHistorico extends Comentario {
+  /** Perfil do autor, como a API devolve. */
+  perfil: string;
+}
+
 export interface DocumentoAnalise {
   id: string;
   rotulo: string;
@@ -44,6 +56,8 @@ export interface ProcessoAnalise {
   /** Estagiários do lote (id e nome), para conferir os TCEs gerados. */
   listaEstagiarios?: { id: string; nome: string }[];
   documentos: DocumentoAnalise[];
+  /** Comentários sem documento, do mais antigo para o mais recente (só leitura). */
+  historico?: ComentarioHistorico[];
   /** TCEs gerados pela coordenação (um por estagiário), depois da aprovação. */
   tces?: TceDoProcesso[];
 }
@@ -123,7 +137,8 @@ export function podeReenviar(status: StatusProcesso, docs: DocumentoAnalise[]): 
 export function validarComentario(texto: string): string | null {
   const limpo = texto.trim();
   if (!limpo) return 'Explique o que precisa ser corrigido neste documento.';
-  if (limpo.length > LIMITE_COMENTARIO) return `O comentário passa de ${LIMITE_COMENTARIO} caracteres.`;
+  if (limpo.length > LIMITE_COMENTARIO)
+    return `O comentário passa de ${LIMITE_COMENTARIO} caracteres.`;
   return null;
 }
 
@@ -137,7 +152,8 @@ export function agruparDocumentos(docs: DocumentoAnalise[]): GrupoDocumentos[] {
   const doProcesso = docs.filter((d) => !d.estagiario);
   const porEstagiario = new Map<string, DocumentoAnalise[]>();
   for (const d of docs) {
-    if (d.estagiario) porEstagiario.set(d.estagiario, [...(porEstagiario.get(d.estagiario) ?? []), d]);
+    if (d.estagiario)
+      porEstagiario.set(d.estagiario, [...(porEstagiario.get(d.estagiario) ?? []), d]);
   }
   return [
     ...(doProcesso.length ? [{ titulo: 'Do processo', documentos: doProcesso }] : []),

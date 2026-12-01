@@ -12,6 +12,7 @@
 // - "Não analisado": o resto.
 import axios from 'axios';
 import { api } from './api.ts';
+import type { EnvioDeLinks } from './assinaturasProcessoService.ts';
 import {
   ordenarResumos,
   podeAprovarProcesso,
@@ -189,6 +190,14 @@ export function esquecerMarcacoes() {
 
 // --- Montagem do processo da tela ---
 
+const comentarioDaTela = (c: ComentarioApi): Comentario => ({
+  id: c.id,
+  autor: c.autor.nome,
+  tipo: c.tipo,
+  texto: c.texto,
+  criadoEm: c.criadoEm,
+});
+
 const STATUS_DECIDIDOS: readonly StatusProcesso[] = [
   'pendencia',
   'aprovado',
@@ -246,13 +255,7 @@ export function montarProcesso(
       hashSha256: d.hashSha256,
       versao: 1,
       decisao,
-      comentarios: daqui.map((c): Comentario => ({
-        id: c.id,
-        autor: c.autor.nome,
-        tipo: c.tipo,
-        texto: c.texto,
-        criadoEm: c.criadoEm,
-      })),
+      comentarios: daqui.map(comentarioDaTela),
     };
   });
 
@@ -276,6 +279,10 @@ export function montarProcesso(
     estagiarios: p.estagiarios.length,
     listaEstagiarios: p.estagiarios.map((e) => ({ id: e.id, nome: e.nome })),
     documentos: docs,
+    historico: comentarios
+      .filter((c) => c.documentoId === null)
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
+      .map((c) => ({ ...comentarioDaTela(c), perfil: c.autor.perfil })),
     tces,
   };
 }
@@ -403,10 +410,20 @@ export async function gerarTces(id: string): Promise<ProcessoAnalise> {
   return buscarProcessoParaAnalise(id);
 }
 
-/** aprovado → aguardando_assinaturas: cria os signatários e envia os links (#70). */
-export async function iniciarAssinaturas(id: string): Promise<ProcessoAnalise> {
-  await chamar(() => api.post(`/assinaturas/processos/${id}/iniciar`));
-  return buscarProcessoParaAnalise(id);
+/**
+ * aprovado → aguardando_assinaturas: cria os signatários e envia os links (#70). Um link que não
+ * sai não desfaz a transição: `linksComFalha` diz quantos ficaram para reenviar.
+ */
+export async function iniciarAssinaturas(
+  id: string,
+): Promise<{ processo: ProcessoAnalise; linksComFalha: number }> {
+  const envio = await chamar(() =>
+    api.post<Partial<EnvioDeLinks> | undefined>(`/assinaturas/processos/${id}/iniciar`),
+  );
+  return {
+    processo: await buscarProcessoParaAnalise(id),
+    linksComFalha: envio?.falhas?.length ?? 0,
+  };
 }
 
 // --- Visão do representante ---

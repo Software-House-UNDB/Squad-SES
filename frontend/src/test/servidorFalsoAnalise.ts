@@ -407,7 +407,13 @@ async function rotear(
         throw new Falha(400, { erro: 'assinatura_incompleta', pendencias: ['TCE não gerado'] });
       }
       p.status = 'aguardando_assinaturas';
-      return p;
+      return {
+        processoId: p.id,
+        status: p.status,
+        signatariosCriados: tces.length * 4,
+        enviados: tces.length * 3,
+        falhas: [],
+      };
     }
     if (partes.length === 3 && metodo === 'get') {
       return {

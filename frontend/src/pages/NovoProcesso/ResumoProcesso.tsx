@@ -15,10 +15,9 @@ interface Props {
   podeEnviar: boolean;
   id: (nome: string) => string;
   onEnviar: () => void;
-  onSalvarRascunho: () => void;
 }
 
-/** Barra lateral: contagens, barra de progresso, pendências e botões de envio. */
+/** Barra lateral: contagens, barra de progresso, pendências e botão de envio. */
 export default function ResumoProcesso({
   estagiarios,
   total,
@@ -29,7 +28,6 @@ export default function ResumoProcesso({
   podeEnviar,
   id,
   onEnviar,
-  onSalvarRascunho,
 }: Props) {
   return (
     <aside className="np-resumo" aria-label="Resumo do processo">
@@ -95,14 +93,6 @@ export default function ResumoProcesso({
         ) : (
           'Enviar processo'
         )}
-      </button>
-      <button
-        type="button"
-        className="np-btn np-btn--ghost"
-        onClick={onSalvarRascunho}
-        disabled={enviando}
-      >
-        Salvar rascunho
       </button>
     </aside>
   );

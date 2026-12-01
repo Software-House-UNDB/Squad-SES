@@ -459,7 +459,6 @@ describe('Novo processo de documentação', () => {
       await userEvent.click(botaoEnviar());
       expect(botaoEnviar()).toBeDisabled();
       expect(botaoEnviar()).toHaveTextContent('Enviando…');
-      expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled();
       expect(enviarMock).toHaveBeenCalledTimes(1);
 
       terminar();
@@ -636,10 +635,9 @@ describe('Novo processo de documentação', () => {
   });
 
   describe('rascunho', () => {
-    it('"Salvar rascunho" confirma com uma notificação', async () => {
+    it('não oferece "Salvar rascunho" enquanto não há como retomar o preenchimento', () => {
       abrir();
-      await userEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
-      expect(screen.getByText('Rascunho salvo')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /rascunho/i })).not.toBeInTheDocument();
     });
   });
 });

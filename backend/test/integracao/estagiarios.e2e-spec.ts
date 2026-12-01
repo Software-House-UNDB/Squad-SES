@@ -169,6 +169,10 @@ describe('GET /processos/:id/estagiarios', () => {
     expect(
       nomes(await representante.get(`/processos/${processoId}/estagiarios`).expect(200)),
     ).toEqual(['Ana Souza', 'Bia Lima']);
+    // Em rascunho o lote é só da instituição que preenche (L82-15).
+    await coordenacao.get(`/processos/${processoId}/estagiarios`).expect(404);
+
+    await mudarStatus(prisma, processoId, StatusProcesso.enviado);
     expect(
       nomes(await coordenacao.get(`/processos/${processoId}/estagiarios`).expect(200)),
     ).toEqual(['Ana Souza', 'Bia Lima']);
