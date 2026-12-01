@@ -351,6 +351,16 @@ async function rotear(
         return novo;
       }
 
+      // GET /processos/:id/documentos/:docId/url — URL assinada de curta duração.
+      if (partes.length === 5 && partes[4] === 'url' && metodo === 'get') {
+        if (!documentos.some((d) => d.processoId === p.id && d.id === partes[3]))
+          throw new Falha(404, { message: 'Documento não encontrado' });
+        return {
+          url: `https://arquivos.falso/${partes[3]}.pdf`,
+          expiraEm: new Date(Date.parse(marcarTempo()) + 5 * 60_000).toISOString(),
+        };
+      }
+
       // DELETE /processos/:id/documentos/:docId — o comentário fica, sem o vínculo (SetNull).
       if (partes.length === 4 && metodo === 'delete') {
         const antes = documentos.length;
