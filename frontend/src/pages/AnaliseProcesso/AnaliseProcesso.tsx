@@ -184,7 +184,7 @@ function AnaliseDoProcesso({ id }: { id: string }) {
             variant: 'rejected',
             title: 'Processo devolvido',
             message:
-              'A UNDB vê as pendências em "Meus processos". O sistema não envia e-mail neste passo.',
+              'O representante da UNDB recebe um aviso por e-mail e vê as pendências em "Meus processos".',
           },
     );
   }

@@ -150,7 +150,7 @@ describe('página pública /validar', () => {
     await user.upload(campo, new File(['abd'], 'tce-editado.pdf', { type: 'application/pdf' }));
     expect(await screen.findByText('A cópia não confere')).toBeInTheDocument();
     expect(screen.getByText(/tce-editado\.pdf é diferente/)).toHaveTextContent(
-      'Se você enviou o dossiê do processo, envie o PDF do Termo de Compromisso de Estágio no lugar dele.',
+      'Se você enviou o dossiê do processo, ele é outro arquivo (capa, documento assinado e evidências) e por isso não confere: envie o PDF do Termo de Compromisso de Estágio no lugar dele.',
     );
     await waitFor(() => expect(pedidos).toEqual(['GET /validacao/ABCDEFGHJKMN']));
   });

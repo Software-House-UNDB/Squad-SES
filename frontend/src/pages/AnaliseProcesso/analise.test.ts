@@ -11,6 +11,7 @@ import {
   podeSubstituir,
   progresso,
   resumirProcesso,
+  textoDaData,
   ultimaPendencia,
   validarComentario,
   type DocumentoAnalise,
@@ -18,7 +19,11 @@ import {
   type ResumoProcesso,
 } from './analise.ts';
 
-const doc = (id: string, decisao: DocumentoAnalise['decisao'], estagiario?: string): DocumentoAnalise => ({
+const doc = (
+  id: string,
+  decisao: DocumentoAnalise['decisao'],
+  estagiario?: string,
+): DocumentoAnalise => ({
   id,
   rotulo: id,
   tipo: estagiario ? 'documento_pessoal' : 'apolice',
@@ -46,7 +51,14 @@ describe('progresso', () => {
 describe('podeDecidir', () => {
   it('só em análise', () => {
     expect(podeDecidir('em_analise')).toBe(true);
-    for (const s of ['rascunho', 'enviado', 'pendencia', 'aprovado', 'aguardando_assinaturas', 'concluido'] as const) {
+    for (const s of [
+      'rascunho',
+      'enviado',
+      'pendencia',
+      'aprovado',
+      'aguardando_assinaturas',
+      'concluido',
+    ] as const) {
       expect(podeDecidir(s)).toBe(false);
     }
   });
@@ -54,9 +66,15 @@ describe('podeDecidir', () => {
 
 describe('podeAprovarProcesso (RF-08)', () => {
   it('exige todos aprovados', () => {
-    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'aprovado')])).toBe(true);
-    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendente')])).toBe(false);
-    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendencia')])).toBe(false);
+    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'aprovado')])).toBe(
+      true,
+    );
+    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendente')])).toBe(
+      false,
+    );
+    expect(podeAprovarProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendencia')])).toBe(
+      false,
+    );
   });
   it('recusa processo sem documentos e fora de análise', () => {
     expect(podeAprovarProcesso('em_analise', [])).toBe(false);
@@ -66,7 +84,9 @@ describe('podeAprovarProcesso (RF-08)', () => {
 
 describe('podeDevolverProcesso', () => {
   it('exige ao menos uma pendência e análise em andamento', () => {
-    expect(podeDevolverProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendencia')])).toBe(true);
+    expect(podeDevolverProcesso('em_analise', [doc('a', 'aprovado'), doc('b', 'pendencia')])).toBe(
+      true,
+    );
     expect(podeDevolverProcesso('em_analise', [doc('a', 'aprovado')])).toBe(false);
     expect(podeDevolverProcesso('aprovado', [doc('b', 'pendencia')])).toBe(false);
   });
@@ -112,7 +132,12 @@ const comentario = (id: string, tipo: 'pendencia' | 'observacao', texto: string)
 
 describe('documentosComPendencia', () => {
   it('lista só os documentos em pendência, na ordem original', () => {
-    const docs = [doc('a', 'aprovado'), doc('b', 'pendencia'), doc('c', 'pendente'), doc('d', 'pendencia')];
+    const docs = [
+      doc('a', 'aprovado'),
+      doc('b', 'pendencia'),
+      doc('c', 'pendente'),
+      doc('d', 'pendencia'),
+    ];
     expect(documentosComPendencia(docs).map((d) => d.id)).toEqual(['b', 'd']);
   });
 });
@@ -131,7 +156,12 @@ describe('ultimaPendencia', () => {
   });
   it('sem comentário de pendência = null', () => {
     expect(ultimaPendencia(doc('a', 'pendente'))).toBeNull();
-    expect(ultimaPendencia({ ...doc('a', 'pendente'), comentarios: [comentario('1', 'observacao', 'x')] })).toBeNull();
+    expect(
+      ultimaPendencia({
+        ...doc('a', 'pendente'),
+        comentarios: [comentario('1', 'observacao', 'x')],
+      }),
+    ).toBeNull();
   });
 });
 
@@ -142,7 +172,14 @@ describe('podeSubstituir', () => {
     expect(podeSubstituir('pendencia', doc('a', 'pendente'))).toBe(false);
   });
   it('recusa fora do status pendencia, mesmo com o documento em pendência', () => {
-    for (const s of ['rascunho', 'enviado', 'em_analise', 'aprovado', 'aguardando_assinaturas', 'concluido'] as const) {
+    for (const s of [
+      'rascunho',
+      'enviado',
+      'em_analise',
+      'aprovado',
+      'aguardando_assinaturas',
+      'concluido',
+    ] as const) {
       expect(podeSubstituir(s, doc('a', 'pendencia'))).toBe(false);
     }
   });
@@ -162,11 +199,14 @@ describe('podeReenviar (RF-07, RF-08)', () => {
   });
 });
 
-const processo = (over: Partial<ProcessoAnalise> & Pick<ProcessoAnalise, 'id'>): ProcessoAnalise => ({
+const processo = (
+  over: Partial<ProcessoAnalise> & Pick<ProcessoAnalise, 'id'>,
+): ProcessoAnalise => ({
   numero: `2026/${over.id}`,
   status: 'enviado',
   criadoPorId: 'representante-1',
   instituicao: 'UNDB',
+  criadoEm: '2026-11-09T13:20:00.000Z',
   enviadoEm: '2026-11-10T13:20:00.000Z',
   estagiarios: 2,
   documentos: [],
@@ -186,6 +226,7 @@ describe('resumirProcesso', () => {
       id: '1',
       numero: '2026/1',
       status: 'pendencia',
+      criadoEm: '2026-11-09T13:20:00.000Z',
       enviadoEm: '2026-11-10T13:20:00.000Z',
       estagiarios: 2,
       totalDocumentos: 3,
@@ -209,8 +250,12 @@ describe('pendência só vale para o representante depois da devolução', () =>
   });
   it('resumirProcesso: só conta pendências abertas de um processo devolvido', () => {
     const docs = [doc('a', 'aprovado'), doc('b', 'pendencia')];
-    expect(resumirProcesso(processo({ id: '1', status: 'em_analise', documentos: docs })).pendencias).toBe(0);
-    expect(resumirProcesso(processo({ id: '1', status: 'pendencia', documentos: docs })).pendencias).toBe(1);
+    expect(
+      resumirProcesso(processo({ id: '1', status: 'em_analise', documentos: docs })).pendencias,
+    ).toBe(0);
+    expect(
+      resumirProcesso(processo({ id: '1', status: 'pendencia', documentos: docs })).pendencias,
+    ).toBe(1);
   });
 });
 
@@ -219,6 +264,7 @@ describe('ordenarResumos', () => {
     id,
     numero: id,
     status,
+    criadoEm: '2026-08-01T00:00:00.000Z',
     enviadoEm,
     estagiarios: 1,
     totalDocumentos: 1,
@@ -233,5 +279,30 @@ describe('ordenarResumos', () => {
     ];
     expect(ordenarResumos(entrada).map((x) => x.id)).toEqual(['devolvido', 'novo', 'antigo']);
     expect(entrada.map((x) => x.id)).toEqual(['antigo', 'devolvido', 'novo']);
+  });
+  it('rascunho (sem envio) é ordenado pela data de criação', () => {
+    const rascunho = {
+      ...r('rascunho', 'rascunho', ''),
+      criadoEm: '2026-10-15T00:00:00.000Z',
+      enviadoEm: null,
+    };
+    const entrada = [
+      r('antigo', 'enviado', '2026-10-01T00:00:00.000Z'),
+      rascunho,
+      r('novo', 'em_analise', '2026-11-01T00:00:00.000Z'),
+    ];
+    expect(ordenarResumos(entrada).map((x) => x.id)).toEqual(['novo', 'rascunho', 'antigo']);
+  });
+});
+
+describe('textoDaData', () => {
+  const criadoEm = '2026-11-09T13:20:00.000Z';
+  it('processo enviado mostra a data do envio', () => {
+    expect(textoDaData({ criadoEm, enviadoEm: '2026-11-10T13:20:00.000Z' })).toBe(
+      'enviado em 10/11/2026',
+    );
+  });
+  it('rascunho não aparece como enviado', () => {
+    expect(textoDaData({ criadoEm, enviadoEm: null })).toBe('rascunho criado em 09/11/2026');
   });
 });

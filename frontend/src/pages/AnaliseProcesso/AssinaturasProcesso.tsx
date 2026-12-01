@@ -16,6 +16,7 @@ import {
   type SignatarioDoDocumento,
 } from '../../services/assinaturasProcessoService.ts';
 import { baixarDossie } from '../../services/dossieService.ts';
+import { obterUrlDocumento } from '../../services/documentoService.ts';
 import { formatarData, tcesCompletos, type ProcessoAnalise } from './analise.ts';
 
 interface Props {
@@ -76,6 +77,20 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
     }
   }
 
+  // Abre a janela antes do await: depois dele o navegador trata como pop-up e bloqueia.
+  async function abrirTce(documentoId: string) {
+    setErro(null);
+    const janela = window.open('', '_blank');
+    try {
+      const { url } = await obterUrlDocumento(processo.id, documentoId);
+      if (janela) janela.location.href = url;
+      else window.location.assign(url);
+    } catch {
+      janela?.close();
+      setErro({ texto: 'Não foi possível abrir o TCE. Tente de novo.', itens: [] });
+    }
+  }
+
   const tces = processo.tces ?? [];
   const estagiarios = processo.listaEstagiarios ?? [];
   const prontos = tcesCompletos(processo);
@@ -100,7 +115,17 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                 <li key={e.id} className="ap-tces__item">
                   <span>{e.nome}</span>
                   {tce ? (
-                    <Badge variant="approved">TCE gerado em {dataHora(tce.criadoEm)}</Badge>
+                    <>
+                      <Badge variant="approved">TCE gerado em {dataHora(tce.criadoEm)}</Badge>
+                      <button
+                        type="button"
+                        className="ap-btn ap-btn--ghost"
+                        aria-label={`Abrir o PDF do TCE de ${e.nome}`}
+                        onClick={() => void abrirTce(tce.id)}
+                      >
+                        <Download size={16} aria-hidden="true" /> Abrir PDF
+                      </button>
+                    </>
                   ) : (
                     <Badge variant="neutral">Sem TCE</Badge>
                   )}
@@ -117,9 +142,7 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                 onClick={() =>
                   void executar(async () => {
                     onAtualizado(await gerarTces(processo.id));
-                    setAviso(
-                      'TCEs gerados. Confira os PDFs na lista de documentos antes de iniciar.',
-                    );
+                    setAviso('TCEs gerados. Confira cada PDF em "Abrir PDF" antes de iniciar.');
                   }, 'Não foi possível gerar os TCEs. Tente de novo.')
                 }
               >
@@ -222,6 +245,7 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
                     <LinhaSignatario
                       key={s.id}
                       s={s}
+                      consultadoEm={assinaturas.dataUpdatedAt}
                       podeReenviar={podeAgir && status === 'aguardando_assinaturas'}
                       ocupado={ocupado}
                       onReenviar={() =>
@@ -281,29 +305,38 @@ export default function AssinaturasProcesso({ processo, podeAgir, onAtualizado }
 
 function LinhaSignatario({
   s,
+  consultadoEm,
   podeReenviar,
   ocupado,
   onReenviar,
 }: {
   s: SignatarioDoDocumento;
+  /** Quando a lista veio da API: o vencimento do link é medido contra esse instante. */
+  consultadoEm: number;
   podeReenviar: boolean;
   ocupado: boolean;
   onReenviar: () => void;
 }) {
   const assinou = s.assinatura;
+  const vencidoEm =
+    !assinou && s.tokenExpiraEm && Date.parse(s.tokenExpiraEm) < consultadoEm
+      ? s.tokenExpiraEm
+      : null;
   return (
     <li className="ap-assinaturas__signatario">
       <div>
         <strong>{s.nome}</strong>{' '}
         <span className="ap-resumo__meta">· {PAPEL_ROTULO[s.papel] ?? s.papel}</span>
-        <p className="ap-resumo__meta">
+        <p className={vencidoEm ? 'ap-erro' : 'ap-resumo__meta'}>
           {assinou
             ? `Assinou em ${dataHora(assinou.assinadoEm)} · ${assinou.metodo === 'SENHA' ? 'senha' : 'código por e-mail (OTP)'}`
-            : s.linkEnviadoEm
-              ? `Link enviado em ${formatarData(s.linkEnviadoEm)}${s.tokenExpiraEm ? ` · vale até ${dataHora(s.tokenExpiraEm)}` : ''}`
-              : s.papel === 'REPRESENTANTE_UNDB'
-                ? 'Assina logado no sistema'
-                : 'Link ainda não enviado'}
+            : vencidoEm
+              ? `Link vencido em ${dataHora(vencidoEm)}`
+              : s.linkEnviadoEm
+                ? `Link enviado em ${formatarData(s.linkEnviadoEm)}${s.tokenExpiraEm ? ` · vale até ${dataHora(s.tokenExpiraEm)}` : ''}`
+                : s.papel === 'REPRESENTANTE_UNDB'
+                  ? 'Assina logado no sistema'
+                  : 'Link ainda não enviado'}
         </p>
       </div>
       {assinou ? (

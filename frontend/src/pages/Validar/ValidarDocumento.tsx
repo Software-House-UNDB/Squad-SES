@@ -318,7 +318,8 @@ function ConferirCopia({
           ) : (
             <Aviso icone="erro" titulo="A cópia não confere">
               {estado.nome} é diferente do documento assinado: pode ter sido alterado ou ser outro
-              arquivo. Se você enviou o dossiê do processo, envie o PDF do {descricao} no lugar
+              arquivo. Se você enviou o dossiê do processo, ele é outro arquivo (capa, documento
+              assinado e evidências) e por isso não confere: envie o PDF do {descricao} no lugar
               dele.
               <span className="validar__mono validar__hash validar__hash--pequeno">
                 SHA-256 do arquivo: {estado.resultado.hashArquivo}

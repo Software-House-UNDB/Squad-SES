@@ -78,6 +78,7 @@ function signatarioDoLink(extra: object = {}) {
       codigoValidacao: '7K3M9QX2HV4T',
       storageKey: 'processos/p1/tce.pdf',
       hashSha256: HASH_PDF,
+      estagiario: { nome: 'Ana' },
       processo: { id: 'p1', status: StatusProcesso.aguardando_assinaturas },
     },
     ...extra,
@@ -330,8 +331,21 @@ describe('AssinaturasService.criarSignatarios', () => {
 });
 
 describe('AssinaturasService.enviarLinks', () => {
-  const SUPERVISOR = { id: 's1', nome: 'Sup', email: 'sup@exemplo.com', papel: 'SUPERVISOR' };
-  const ESTAGIARIO = { id: 's2', nome: 'Ana', email: 'ana@exemplo.com', papel: 'ESTAGIARIO' };
+  const documento = { estagiario: { nome: 'Ana' } };
+  const SUPERVISOR = {
+    id: 's1',
+    nome: 'Sup',
+    email: 'sup@exemplo.com',
+    papel: 'SUPERVISOR',
+    documento,
+  };
+  const ESTAGIARIO = {
+    id: 's2',
+    nome: 'Ana',
+    email: 'ana@exemplo.com',
+    papel: 'ESTAGIARIO',
+    documento,
+  };
 
   it('busca só quem não recebeu, não assinou e não é o representante', async () => {
     const { service, prisma } = montar();
@@ -363,6 +377,11 @@ describe('AssinaturasService.enviarLinks', () => {
     expect(mensagem.texto).not.toContain(data.tokenHash);
     expect(mensagem.para).toBe('sup@exemplo.com');
     expect(data).toMatchObject({ otpHash: null, otpExpiraEm: null, otpTentativas: 0 });
+    expect(mensagem.assunto).toBe('TCE de Ana aguardando sua assinatura');
+    expect(mensagem.texto).toContain('Estágio (TCE) de Ana no sistema');
+    expect(prisma.signatario.findMany.mock.calls[0][0].select.documento).toEqual({
+      select: { estagiario: { select: { nome: true } } },
+    });
     // linkEnviadoEm só depois do envio.
     expect(data.linkEnviadoEm).toBeUndefined();
     expect(prisma.signatario.update.mock.calls[1][0].data.linkEnviadoEm).toBeInstanceOf(Date);
@@ -433,7 +452,13 @@ describe('AssinaturasService.iniciarAssinaturas', () => {
   it('devolve as falhas de envio sem desfazer a transição', async () => {
     const { service, prisma, email, tx } = montar();
     prisma.signatario.findMany.mockResolvedValue([
-      { id: 's1', nome: 'Sup', email: 'sup@exemplo.com', papel: PapelSignatario.SUPERVISOR },
+      {
+        id: 's1',
+        nome: 'Sup',
+        email: 'sup@exemplo.com',
+        papel: PapelSignatario.SUPERVISOR,
+        documento: { estagiario: { nome: 'Ana' } },
+      },
     ]);
     email.enviar.mockRejectedValue(new Error('SMTP fora'));
 
@@ -504,7 +529,13 @@ describe('AssinaturasService.reenviarLinksPendentes', () => {
     const { service, prisma, email } = montar();
     prisma.processo.findFirst.mockResolvedValue({ status: StatusProcesso.aguardando_assinaturas });
     prisma.signatario.findMany.mockResolvedValue([
-      { id: 's1', nome: 'Sup', email: 'sup@exemplo.com', papel: PapelSignatario.SUPERVISOR },
+      {
+        id: 's1',
+        nome: 'Sup',
+        email: 'sup@exemplo.com',
+        papel: PapelSignatario.SUPERVISOR,
+        documento: { estagiario: { nome: 'Ana' } },
+      },
     ]);
 
     await expect(service.reenviarLinksPendentes('p1', COORDENACAO)).resolves.toEqual({
@@ -604,6 +635,7 @@ describe('AssinaturasService.enviarLembrete', () => {
     linkEnviadoEm: new Date('2026-11-23T12:00:02Z'),
     tokenExpiraEm: new Date('2026-11-30T12:00:00Z'),
     otpExpiraEm: null,
+    documento: { estagiario: { nome: 'Ana Souza' } },
   };
 
   it('link atual ainda serve: lembrete sem URL e sem trocar o token nem o código', async () => {
@@ -620,6 +652,8 @@ describe('AssinaturasService.enviarLembrete', () => {
     expect(mensagem.texto).not.toContain('/assinar/');
     expect(mensagem.texto).toContain('continua valendo até 30/11/2026, 09:00');
     expect(mensagem.texto).toContain('peça um novo link à coordenação');
+    expect(mensagem.assunto).toContain('TCE de Ana Souza');
+    expect(mensagem.texto).toContain('Estágio (TCE) de Ana Souza');
   });
 
   it('falha no e-mail com o link mantido não mexe no link', async () => {
@@ -646,6 +680,8 @@ describe('AssinaturasService.enviarLembrete', () => {
     expect(mensagem.assunto).toMatch(/^Lembrete:/);
     expect(mensagem.texto).toMatch(/https:\/\/ses\.exemplo\/assinar\/\S+/);
     expect(mensagem.texto).toContain('os links de e-mails anteriores deixaram de valer');
+    expect(mensagem.assunto).toContain('TCE de Ana Souza');
+    expect(mensagem.texto).toContain('Estágio (TCE) de Ana Souza');
   });
 
   it('o representante da UNDB recebe só o endereço do sistema, sem link', async () => {
@@ -672,6 +708,8 @@ describe('AssinaturasService.enviarLembrete', () => {
     expect(mensagem.para).toBe('rep@undb.edu.br');
     expect(mensagem.texto).toContain('https://ses.exemplo');
     expect(mensagem.texto).not.toContain('/assinar/');
+    expect(mensagem.assunto).toContain('TCE de Ana Souza');
+    expect(mensagem.texto).toContain('Estágio (TCE) de Ana Souza');
   });
 });
 
@@ -684,6 +722,7 @@ describe('AssinaturasService.reenviarLink', () => {
 
     expect(resposta.signatarioId).toBe('s1');
     expect(email.enviar).toHaveBeenCalledTimes(1);
+    expect(email.enviar.mock.calls[0][0].assunto).toBe('TCE de Ana aguardando sua assinatura');
     const registro = auditoria.registrar.mock.calls[0][2];
     expect(registro).toMatchObject({ acao: 'UPDATE', entidade: 'signatario', entidadeId: 's1' });
     expect(JSON.stringify(registro)).not.toMatch(/token_hash|tokenHash/);
@@ -804,8 +843,10 @@ describe('AssinaturasService.enviarOtp', () => {
 
     const resposta = await service.enviarOtp(TOKEN);
 
-    const codigo = /: (\d{6})$/.exec(email.enviar.mock.calls[0][0].assunto)?.[1];
+    const mensagem = email.enviar.mock.calls[0][0];
+    const codigo = /: (\d{6}) · TCE de Ana$/.exec(mensagem.assunto)?.[1];
     expect(codigo).toBeDefined();
+    expect(mensagem.texto).toContain(`Estágio (TCE) de Ana é: ${codigo}`);
     const { data } = prisma.signatario.updateMany.mock.calls[0][0];
     expect(data.otpHash).not.toContain(codigo);
     expect(data.otpHash).toMatch(/^\$argon2/);
