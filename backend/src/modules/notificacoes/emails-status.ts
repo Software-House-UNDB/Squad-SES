@@ -73,7 +73,7 @@ export function emailProcessoConcluido(dados: DadosEmailStatus): Conteudo {
       `${identificacao(dados)} foi concluído: todas as assinaturas dos Termos de ` +
         'Compromisso de Estágio (TCE) foram coletadas.',
       '',
-      `Os documentos assinados estão disponíveis em: ${dados.url}`,
+      `Acompanhe o processo em: ${dados.url}`,
       ...RODAPE,
     ].join('\n'),
   };
