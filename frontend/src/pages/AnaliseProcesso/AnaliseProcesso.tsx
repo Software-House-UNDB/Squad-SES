@@ -19,6 +19,7 @@ import {
 import { podeDecidir, type DocumentoAnalise, type ProcessoAnalise } from './analise.ts';
 import type { StatusProcesso } from '../../domain/processo.ts';
 import DetalheDocumento from './DetalheDocumento.tsx';
+import HistoricoProcesso from './HistoricoProcesso.tsx';
 import ListaDocumentos from './ListaDocumentos.tsx';
 import ResumoAnalise from './ResumoAnalise.tsx';
 import RetornoSES from './RetornoSES.tsx';
@@ -231,6 +232,8 @@ function AnaliseDoProcesso({ id }: { id: string }) {
             />
           )}
         </div>
+
+        <HistoricoProcesso comentarios={processo.historico ?? []} />
 
         <AssinaturasProcesso
           processo={processo}

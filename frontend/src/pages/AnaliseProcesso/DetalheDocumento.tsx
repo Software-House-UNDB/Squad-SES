@@ -6,26 +6,20 @@ import PdfViewer from '../../components/ui/PdfViewer.tsx';
 import { obterUrlDocumento } from '../../services/documentoService.ts';
 import { formatarTamanho } from '../NovoProcesso/pacote.ts';
 import NovoComentario from './NovoComentario.tsx';
-import { DECISAO_LABEL, LIMITE_COMENTARIO, validarComentario, type DocumentoAnalise, type TipoComentario } from './analise.ts';
+import { formatarDataHora } from '../../lib/data.ts';
+import {
+  DECISAO_LABEL,
+  LIMITE_COMENTARIO,
+  TIPO_COMENTARIO_LABEL,
+  validarComentario,
+  type DocumentoAnalise,
+} from './analise.ts';
 
 const BADGE: Record<DocumentoAnalise['decisao'], BadgeVariant> = {
   pendente: 'neutral',
   aprovado: 'approved',
   pendencia: 'rejected',
 };
-
-const TIPO_COMENTARIO: Record<TipoComentario, string> = {
-  pendencia: 'Pendência',
-  observacao: 'Observação',
-  resposta: 'Resposta da UNDB',
-};
-
-const formatarData = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'America/Sao_Paulo',
-  });
 
 interface Props {
   processoId: string;
@@ -136,7 +130,11 @@ export default function DetalheDocumento({
                 type="button"
                 className="ap-btn ap-btn--success"
                 disabled={ocupado || d.decisao !== 'pendente'}
-                title={d.decisao === 'pendencia' ? 'A pendência registrada vale para esta rodada de análise.' : undefined}
+                title={
+                  d.decisao === 'pendencia'
+                    ? 'A pendência registrada vale para esta rodada de análise.'
+                    : undefined
+                }
                 onClick={onAprovar}
               >
                 <CircleCheck size={16} aria-hidden="true" /> Aprovar documento
@@ -178,7 +176,12 @@ export default function DetalheDocumento({
                 </p>
               )}
               <div className="ap-acoes">
-                <button type="button" className="ap-btn ap-btn--danger" disabled={ocupado} onClick={registrar}>
+                <button
+                  type="button"
+                  className="ap-btn ap-btn--danger"
+                  disabled={ocupado}
+                  onClick={registrar}
+                >
                   Registrar pendência
                 </button>
                 <button
@@ -216,7 +219,8 @@ export default function DetalheDocumento({
             {d.comentarios.map((c) => (
               <li key={c.id} className={`ap-comentario ap-comentario--${c.tipo}`}>
                 <p className="ap-comentario__cab">
-                  <strong>{TIPO_COMENTARIO[c.tipo]}</strong> · {c.autor} · {formatarData(c.criadoEm)}
+                  <strong>{TIPO_COMENTARIO_LABEL[c.tipo]}</strong> · {c.autor} ·{' '}
+                  {formatarDataHora(c.criadoEm)}
                 </p>
                 <p className="ap-comentario__texto">{c.texto}</p>
               </li>
