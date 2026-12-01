@@ -264,16 +264,6 @@
   background: var(--color-primary-light);
 }
 
-.np-btn--ghost {
-  background: none;
-  color: var(--color-text-muted);
-}
-
-.np-btn--ghost:hover:not(:disabled) {
-  background: var(--color-bg);
-  color: var(--color-text);
-}
-
 .np-sr-only {
   position: absolute;
   width: 1px;
