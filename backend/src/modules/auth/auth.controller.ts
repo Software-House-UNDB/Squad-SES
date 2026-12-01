@@ -36,8 +36,17 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @UseGuards(LimiteRefreshGuard)
-  refresh(@Body() dto: RefreshDto) {
-    return this.auth.refresh(dto);
+  refresh(@Body() dto: RefreshDto, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.auth.refresh(dto, { ip, userAgent });
+  }
+
+  // Revoga o refresh da sessão (#33). Sem JwtAuthGuard: o access token pode já ter vencido.
+  // Mesmo limite do refresh, pela mesma chave (IP + usuário do token).
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(LimiteRefreshGuard)
+  logout(@Body() dto: RefreshDto, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.auth.logout(dto, { ip, userAgent });
   }
 
   // Público: a tela de primeiro acesso mostra o termo e devolve esta versão no aceite.

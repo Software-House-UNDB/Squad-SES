@@ -109,8 +109,25 @@ model Usuario {
   auditorias      Auditoria[]
   signatarios     Signatario[]
   comentarios     Comentario[]
+  refreshTokens   RefreshToken[]
 
   @@map("usuarios")
+}
+
+// Refresh tokens emitidos (#33). O JWT continua assinado; a linha diz se ele
+// ainda vale. Cada refresh troca a linha (rotação), o logout revoga a dele.
+model RefreshToken {
+  jti             String    @id @db.Uuid
+  usuarioId       String    @map("usuario_id") @db.Uuid
+  usuario         Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  criadoEm        DateTime  @default(now()) @map("criado_em")
+  expiraEm        DateTime  @map("expira_em")
+  revogadoEm      DateTime? @map("revogado_em")
+  // rotacao, logout, reuso, troca_senha ou inativacao.
+  motivoRevogacao String?   @map("motivo_revogacao")
+
+  @@index([usuarioId])
+  @@map("refresh_tokens")
 }
 
 model Processo {

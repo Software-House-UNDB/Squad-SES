@@ -76,6 +76,8 @@ Valida que o frontend consegue autenticar no backend e trocar dados reais com o 
 - [ ] `GET $BASE/processos/{id}` do item recém-criado → HTTP 200 + mesmos dados
 - [ ] Após `accessToken` expirar (ou simular 401): frontend chama `/auth/refresh` automaticamente e retoma a sessão sem logout
 - [ ] Refresh inválido / expirado → frontend desloga e volta pra `/login`
+- [ ] "Sair" no frontend → `POST $BASE/auth/logout` responde 204, e o mesmo `refreshToken` em `POST $BASE/auth/refresh` passa a dar 401 (#33)
+- [ ] Duas abas abertas, `accessToken` expirado nas duas → as duas retomam a sessão, nenhuma volta pro `/login` (#33)
 
 ### Critério de PASS
 

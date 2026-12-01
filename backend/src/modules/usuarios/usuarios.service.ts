@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { conflito } from '../../common/conflito.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { revogarSessoes } from '../auth/sessoes.js';
 import type { UsuarioAutenticado } from '../auth/usuario-atual.decorator.js';
 import { TERMO_USO_VERSAO } from '../auth/termo-uso.js';
 import type { ListarUsuariosDto } from './dto/listar-usuarios.dto.js';
@@ -66,6 +67,8 @@ export class UsuariosService {
       if (atual.ativo === ativo) return this.saida(atual);
 
       const novo = await tx.usuario.update({ where: { id }, data: { ativo }, select: CAMPOS });
+      // Conta desativada perde as sessões: reativar não ressuscita refresh antigo (#33).
+      if (!ativo) await revogarSessoes(tx, id, 'inativacao');
       await this.auditoria.registrar(tx, usuario, {
         acao: ativo ? 'REATIVACAO' : 'INATIVACAO',
         entidade: 'usuario',

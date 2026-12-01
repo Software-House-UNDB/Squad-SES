@@ -167,6 +167,58 @@ describe('cliente axios', () => {
     expect(getAccessToken()).toBe('old');
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
+
+  // Duas abas dividem o localStorage, e cada refresh só vale uma vez (#33).
+  it('outra aba já renovou: repete com o token novo, sem gastar o refresh', async () => {
+    login('old', 'refresh-1');
+    const calls: Array<string | undefined> = [];
+    api.defaults.adapter = (config: InternalAxiosRequestConfig) => {
+      const auth = config.headers.Authorization as string | undefined;
+      calls.push(auth);
+      // Enquanto o pedido ia, a outra aba renovou e gravou o par novo.
+      if (auth === 'Bearer old') login('new', 'refresh-2');
+      const response = { data: {}, statusText: '', headers: {}, config };
+      return auth === 'Bearer new'
+        ? Promise.resolve({ ...response, status: 200 })
+        : Promise.reject(
+            new AxiosError('unauthorized', 'ERR_BAD_REQUEST', config, null, {
+              ...response,
+              status: 401,
+            }),
+          );
+    };
+    const refresh = vi.spyOn(axios, 'post');
+
+    await expect(api.get('/x')).resolves.toMatchObject({ status: 200 });
+
+    expect(calls).toEqual(['Bearer old', 'Bearer new']);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('as duas abas renovam juntas: a que recebe 401 usa o par que a outra gravou', async () => {
+    login('old', 'refresh-1');
+    const calls = serverAccepting('new');
+    vi.spyOn(axios, 'post').mockImplementation(() => {
+      // A outra aba ganhou a corrida com o mesmo refresh-1.
+      login('new', 'refresh-2');
+      return Promise.reject(
+        new AxiosError('reused', 'ERR_BAD_REQUEST', undefined, null, {
+          data: {},
+          status: 401,
+          statusText: '',
+          headers: {},
+          config: {} as InternalAxiosRequestConfig,
+        }),
+      );
+    });
+
+    await expect(api.get('/x')).resolves.toMatchObject({ status: 200 });
+
+    expect(calls).toEqual(['Bearer old', 'Bearer new']);
+    expect(getRefreshToken()).toBe('refresh-2');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
 });
 
 describe('getErrorMessage', () => {

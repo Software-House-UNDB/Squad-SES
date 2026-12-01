@@ -49,3 +49,10 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   const { data } = await api.post<LoginResponse>('/auth/login', payload);
   return data;
 }
+
+// Revoga o refresh token no servidor: a sessão deixa de valer de verdade, não só
+// neste navegador. Sem token ou no modo demonstração, não há o que revogar.
+export async function logout(refreshToken: string | null): Promise<void> {
+  if (isAuthMock() || !refreshToken) return;
+  await api.post('/auth/logout', { refreshToken });
+}

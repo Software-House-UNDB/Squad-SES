@@ -25,16 +25,28 @@ api.interceptors.request.use((config) => {
 let refreshing: Promise<string> | null = null;
 
 function refreshAccessToken(): Promise<string> {
-  refreshing ??= axios
-    .post<Tokens>(`${baseURL}/auth/refresh`, { refreshToken: getRefreshToken() })
-    .then(({ data }) => {
-      saveTokens(data);
-      return data.accessToken;
-    })
-    .finally(() => {
-      refreshing = null;
-    });
+  refreshing ??= renovar(getRefreshToken()).finally(() => {
+    refreshing = null;
+  });
   return refreshing;
+}
+
+// Cada refresh só vale uma vez (#33). Se outra aba renovou com o mesmo token
+// enquanto este pedido ia, o servidor responde 401, mas o par novo já está no
+// localStorage: usa ele em vez de encerrar a sessão de todas as abas.
+async function renovar(refreshToken: string | null): Promise<string> {
+  try {
+    const { data } = await axios.post<Tokens>(`${baseURL}/auth/refresh`, { refreshToken });
+    saveTokens(data);
+    return data.accessToken;
+  } catch (error) {
+    const atual = getAccessToken();
+    const outraAbaRenovou = getRefreshToken() !== refreshToken && atual !== null;
+    if (axios.isAxiosError(error) && error.response?.status === 401 && outraAbaRenovou) {
+      return atual;
+    }
+    throw error;
+  }
 }
 
 function ehSenhaInvalida(error: AxiosError): boolean {
@@ -60,6 +72,12 @@ api.interceptors.response.use(
 
     if (!original._retry && getRefreshToken()) {
       original._retry = true;
+      // Outra aba já renovou: o token novo está no localStorage, basta repetir com ele.
+      const atual = getAccessToken();
+      if (atual && original.headers.Authorization !== `Bearer ${atual}`) {
+        original.headers.Authorization = `Bearer ${atual}`;
+        return api(original);
+      }
       let accessToken: string | null = null;
       try {
         accessToken = await refreshAccessToken();
