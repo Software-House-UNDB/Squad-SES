@@ -1,5 +1,10 @@
 import { Circle, CircleCheck, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { agruparDocumentos, DECISAO_LABEL, type DecisaoDoc, type DocumentoAnalise } from './analise.ts';
+import {
+  agruparDocumentos,
+  DECISAO_LABEL,
+  type DecisaoDoc,
+  type DocumentoAnalise,
+} from './analise.ts';
 
 const ICONE: Record<DecisaoDoc, LucideIcon> = {
   pendente: Circle,
@@ -30,12 +35,16 @@ export default function ListaDocumentos({ documentos, selecionadoId, onSeleciona
                     type="button"
                     className={`ap-item ap-item--${d.decisao}${ativo ? ' ap-item--ativo' : ''}`}
                     aria-current={ativo ? 'true' : undefined}
-                    aria-label={`${d.rotulo}${d.estagiario ? ` — ${d.estagiario}` : ''}, ${DECISAO_LABEL[d.decisao].toLowerCase()}`}
                     onClick={() => onSelecionar(d.id)}
                   >
                     <Icone size={18} className="ap-item__icone" aria-hidden="true" />
-                    <span className="ap-item__texto">{d.rotulo}</span>
-                    <span className="ap-item__estado" aria-hidden="true">
+                    {/* Nome acessível = texto visível (WCAG 2.5.3): o estagiário e a vírgula só para leitor de tela. */}
+                    <span className="ap-item__texto">
+                      {d.rotulo}
+                      {d.estagiario && <span className="ap-sr-only"> — {d.estagiario}</span>}
+                    </span>
+                    <span className="ap-item__estado">
+                      <span className="ap-sr-only">, </span>
                       {DECISAO_LABEL[d.decisao]}
                     </span>
                   </button>

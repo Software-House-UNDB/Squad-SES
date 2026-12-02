@@ -127,8 +127,8 @@ export default function MinhasAssinaturas() {
             ? '1 termo aguarda a sua assinatura.'
             : `${resultado.pendencias.length} termos aguardam a sua assinatura.`}
         </p>
-        <div className="ma-tabela-wrap">
-          <table className="ma-tabela">
+        <div className="ma-tabela-wrap ap-tabela-container">
+          <table className="ma-tabela ap-tabela-cartoes">
             <caption className="ma-sr-only">Termos pendentes de assinatura</caption>
             <thead>
               <tr>
@@ -144,17 +144,19 @@ export default function MinhasAssinaturas() {
             <tbody>
               {resultado.pendencias.map((p) => (
                 <tr key={p.signatarioId}>
-                  <th scope="row">{numeroProcesso(p.processo.id)}</th>
-                  <td>
+                  <th scope="row" data-rotulo="Processo">
+                    {numeroProcesso(p.processo.id)}
+                  </th>
+                  <td data-rotulo="Documento">
                     {p.documento.tipo === 'termo_compromisso' ? 'TCE' : p.documento.nomeArquivo}
                   </td>
-                  <td>{p.estagiarioNome || '—'}</td>
-                  <td>
+                  <td data-rotulo="Estagiário">{p.estagiarioNome || '—'}</td>
+                  <td data-rotulo="Assinaturas">
                     <Badge variant="info">
                       {p.assinados} de {p.totalSignatarios}
                     </Badge>
                   </td>
-                  <td className="ma-acao">
+                  <td className="ma-acao ap-tabela-cartoes__acao">
                     <Link
                       to={`/gerenciamento/minhas-assinaturas/${p.processo.id}/${p.documento.id}`}
                       className="ma-btn ma-btn--primary ma-btn--sm"

@@ -10,6 +10,8 @@
 
 .processos-table-wrap {
   overflow-x: auto;
+  /* Bloco de referência do texto oculto "Ação" (absoluto): sem ele escapa da rolagem e alarga a página. */
+  position: relative;
 }
 
 .processos-table {
