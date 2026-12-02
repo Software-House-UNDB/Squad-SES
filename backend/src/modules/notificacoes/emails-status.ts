@@ -98,3 +98,50 @@ export function emailProcessoConcluido(dados: DadosEmailStatus): Conteudo {
     ].join('\n'),
   };
 }
+
+export type ProcessoParadoSes = {
+  // Número exibido nas telas: 8 primeiros caracteres do id, em maiúsculas.
+  numero: string;
+  status: 'enviado' | 'em_analise';
+  enviadoEm: Date;
+  diasUteis: number;
+};
+
+const ROTULO_STATUS: Record<ProcessoParadoSes['status'], string> = {
+  enviado: 'Enviado (análise não iniciada)',
+  em_analise: 'Em análise',
+};
+
+// Resumo diário para a coordenação (L67): processos parados na SES. Sem dado
+// pessoal de estagiário: só número, status e há quantos dias úteis.
+export function emailResumoParadosSes(dados: {
+  nome: string;
+  url: string;
+  diasUteis: number;
+  processos: ProcessoParadoSes[];
+}): Conteudo {
+  const { processos } = dados;
+  const quantos =
+    processos.length === 1 ? '1 processo está' : `${processos.length} processos estão`;
+  return {
+    assunto:
+      processos.length === 1
+        ? 'Resumo diário: 1 processo de estágio aguardando a SES'
+        : `Resumo diário: ${processos.length} processos de estágio aguardando a SES`,
+    texto: [
+      `Olá, ${dados.nome}.`,
+      '',
+      `${quantos} com a coordenação de estágios há ${dados.diasUteis} dias úteis ou mais ` +
+        'desde o último envio da instituição de ensino:',
+      '',
+      ...processos.map(
+        (p) =>
+          `- Processo ${p.numero}: ${ROTULO_STATUS[p.status]}, enviado em ${data(p.enviadoEm)} ` +
+          `(${p.diasUteis === 1 ? '1 dia útil' : `${p.diasUteis} dias úteis`})`,
+      ),
+      '',
+      `Abra o painel de processos para analisar: ${dados.url}`,
+      ...RODAPE,
+    ].join('\n'),
+  };
+}
