@@ -127,6 +127,16 @@ export class CalendarioUtil {
     return this.andarDiasUteis(dia, quantidade, 1);
   }
 
+  // Dias úteis depois de `de` até `ate`, inclusive: de quarta a sexta comum = 2.
+  // Conta 0 quando `ate` não vem depois de `de`.
+  contarDiasUteis(de: Dia, ate: Dia): number {
+    let contados = 0;
+    for (let atual = somarDias(de, 1); atual <= ate; atual = somarDias(atual, 1)) {
+      if (this.ehDiaUtil(atual)) contados++;
+    }
+    return contados;
+  }
+
   private andarDiasUteis(dia: Dia, quantidade: number, passo: 1 | -1): Dia {
     let atual = dia;
     for (let contados = 0; contados < quantidade;) {

@@ -72,6 +72,27 @@ describe('CalendarioUtil', () => {
   });
 });
 
+describe('CalendarioUtil.contarDiasUteis', () => {
+  const calendario = new CalendarioUtil();
+
+  it('conta os dias úteis depois do primeiro dia até o último, inclusive', () => {
+    // Quarta 18/11 → quarta 25/11: 19, 23, 24 e 25 (sexta 20/11 é feriado).
+    expect(calendario.contarDiasUteis('2026-11-18', '2026-11-25')).toBe(4);
+    // Sexta 27/11 → segunda 30/11: só a segunda.
+    expect(calendario.contarDiasUteis('2026-11-27', '2026-11-30')).toBe(1);
+  });
+
+  it('mesmo dia ou ordem invertida: 0', () => {
+    expect(calendario.contarDiasUteis('2026-11-25', '2026-11-25')).toBe(0);
+    expect(calendario.contarDiasUteis('2026-11-25', '2026-11-18')).toBe(0);
+  });
+
+  it('é o inverso de voltarDiasUteis', () => {
+    const inicio = calendario.voltarDiasUteis('2026-12-09', 3);
+    expect(calendario.contarDiasUteis(inicio, '2026-12-09')).toBe(3);
+  });
+});
+
 describe('lerFeriadosExtras', () => {
   it('aceita lista vazia ou ausente', () => {
     expect(lerFeriadosExtras(undefined)).toEqual([]);

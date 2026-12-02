@@ -15,6 +15,10 @@ import {
 } from '../assinaturas/assinaturas.service.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import {
+  LembretesParadosSesService,
+  type ResultadoResumoParadosSes,
+} from './lembretes-parados-ses.service.js';
+import {
   LembretesPendenciaService,
   type ResultadoLembretesPendencia,
 } from './lembretes-pendencia.service.js';
@@ -33,6 +37,8 @@ export type ResultadoLembretes =
       falhas: number;
       // Lembretes de processo parado em pendência (L67).
       pendencias: ResultadoLembretesPendencia;
+      // Resumo diário de processos parados na SES (L67); null = falhou (ver log).
+      paradosSes: ResultadoResumoParadosSes | null;
     };
 
 // Cron diário de lembretes (Sprint 4): signatário de processo em
@@ -51,6 +57,7 @@ export class LembretesService {
     private readonly auditoria: AuditoriaService,
     private readonly config: ConfigService,
     private readonly pendencias: LembretesPendenciaService,
+    private readonly paradosSes: LembretesParadosSesService,
   ) {
     this.calendario = new CalendarioUtil(this.feriadosExtras());
   }
@@ -124,7 +131,17 @@ export class LembretesService {
     }
     // Mesmo dia útil e mesmo calendário (FERIADOS_EXTRAS) dos lembretes de assinatura.
     const pendencias = await this.pendencias.executar(hoje, agora, this.calendario);
-    return { executado: true, dia: hoje, enviados, falhas, pendencias };
+    // Falha no resumo da coordenação não derruba o resultado dos outros lembretes.
+    let paradosSes: ResultadoResumoParadosSes | null = null;
+    try {
+      paradosSes = await this.paradosSes.executar(hoje, this.calendario);
+    } catch (erro) {
+      this.logger.error(
+        `Falha no resumo de processos parados de ${hoje}`,
+        erro instanceof Error ? erro.stack : String(erro),
+      );
+    }
+    return { executado: true, dia: hoje, enviados, falhas, pendencias, paradosSes };
   }
 
   private async lembrar(

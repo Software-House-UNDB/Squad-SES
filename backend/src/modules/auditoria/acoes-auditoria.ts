@@ -25,7 +25,8 @@ export const ACOES_AUDITORIA = [
   // URL assinada de documento gerada (abrir/baixar o PDF), logado ou pelo link de assinatura.
   'DOWNLOAD',
   // Lembrete do cron (sem usuário: ação do sistema). entidade 'signatario': a quem
-  // ainda não assinou (#83); entidade 'processo': processo parado em pendência (L67).
+  // ainda não assinou (#83); entidade 'processo': processo parado em pendência (L67);
+  // entidade 'resumo_parados_ses' (entidadeId = dia): resumo diário à coordenação (L67).
   'LEMBRETE',
   // Contas (LGPD). Troca de senha pelo próprio usuário (nunca a senha nem o hash).
   'TROCA_SENHA',

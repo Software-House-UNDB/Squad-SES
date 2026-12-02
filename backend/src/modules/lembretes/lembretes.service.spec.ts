@@ -3,6 +3,7 @@ import { PapelSignatario, StatusProcesso } from '../../generated/prisma/enums.js
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AssinaturasService } from '../assinaturas/assinaturas.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { LembretesParadosSesService } from './lembretes-parados-ses.service.js';
 import type { LembretesPendenciaService } from './lembretes-pendencia.service.js';
 import { LembretesService } from './lembretes.service.js';
 
@@ -35,14 +36,18 @@ function montar(config: Record<string, string> = {}) {
   const assinaturas = { enviarLembrete: vi.fn().mockResolvedValue({ linkNovo: false }) };
   const auditoria = { registrar: vi.fn() };
   const pendencias = { executar: vi.fn().mockResolvedValue({ enviados: 0, falhas: 0 }) };
+  const paradosSes = {
+    executar: vi.fn().mockResolvedValue({ processos: 0, enviados: 0, falhas: 0 }),
+  };
   const service = new LembretesService(
     prisma as unknown as PrismaService,
     assinaturas as unknown as AssinaturasService,
     auditoria as unknown as AuditoriaService,
     { get: (nome: string) => config[nome] } as unknown as ConfigService,
     pendencias as unknown as LembretesPendenciaService,
+    paradosSes as unknown as LembretesParadosSesService,
   );
-  return { service, prisma, assinaturas, auditoria, pendencias };
+  return { service, prisma, assinaturas, auditoria, pendencias, paradosSes };
 }
 
 describe('LembretesService.executar', () => {
@@ -72,11 +77,37 @@ describe('LembretesService.executar', () => {
   });
 
   it('fim de semana e feriado: os lembretes de pendência também não rodam', async () => {
-    const { service, pendencias } = montar();
+    const { service, pendencias, paradosSes } = montar();
 
     await service.executar(new Date('2026-11-28T11:30:00Z'));
 
     expect(pendencias.executar).not.toHaveBeenCalled();
+    expect(paradosSes.executar).not.toHaveBeenCalled();
+  });
+
+  it('roda o resumo de processos parados na SES no mesmo dia útil e calendário', async () => {
+    const { service, paradosSes } = montar({ FERIADOS_EXTRAS: '12-08' });
+    paradosSes.executar.mockResolvedValue({ processos: 3, enviados: 2, falhas: 0 });
+
+    expect(await service.executar(QUARTA)).toMatchObject({
+      paradosSes: { processos: 3, enviados: 2, falhas: 0 },
+    });
+    const [dia, calendario] = paradosSes.executar.mock.calls[0];
+    expect(dia).toBe('2026-11-25');
+    expect(calendario.ehDiaUtil('2026-12-08')).toBe(false);
+  });
+
+  it('falha no resumo da coordenação não derruba os outros lembretes', async () => {
+    const { service, paradosSes, pendencias } = montar();
+    paradosSes.executar.mockRejectedValue(new Error('FRONTEND_URL ausente'));
+    vi.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
+    pendencias.executar.mockResolvedValue({ enviados: 1, falhas: 0 });
+
+    expect(await service.executar(QUARTA)).toMatchObject({
+      executado: true,
+      pendencias: { enviados: 1, falhas: 0 },
+      paradosSes: null,
+    });
   });
 
   it('busca quem não assinou, com último contato até 2 dias úteis atrás', async () => {
@@ -135,6 +166,7 @@ describe('LembretesService.executar', () => {
       enviados: 1,
       falhas: 0,
       pendencias: { enviados: 0, falhas: 0 },
+      paradosSes: { processos: 0, enviados: 0, falhas: 0 },
     });
     expect(prisma.signatario.updateMany).toHaveBeenCalledWith({
       where: { id: 's1', lembreteEnviadoEm: null, assinatura: { is: null } },
