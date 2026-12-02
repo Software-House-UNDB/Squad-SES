@@ -3,6 +3,7 @@ import { PapelSignatario, StatusProcesso } from '../../generated/prisma/enums.js
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AssinaturasService } from '../assinaturas/assinaturas.service.js';
 import type { AuditoriaService } from '../auditoria/auditoria.service.js';
+import type { LembretesPendenciaService } from './lembretes-pendencia.service.js';
 import { LembretesService } from './lembretes.service.js';
 
 // Quarta-feira, 25/11/2026, 08:30 em São Luís.
@@ -33,13 +34,15 @@ function montar(config: Record<string, string> = {}) {
   };
   const assinaturas = { enviarLembrete: vi.fn().mockResolvedValue({ linkNovo: false }) };
   const auditoria = { registrar: vi.fn() };
+  const pendencias = { executar: vi.fn().mockResolvedValue({ enviados: 0, falhas: 0 }) };
   const service = new LembretesService(
     prisma as unknown as PrismaService,
     assinaturas as unknown as AssinaturasService,
     auditoria as unknown as AuditoriaService,
     { get: (nome: string) => config[nome] } as unknown as ConfigService,
+    pendencias as unknown as LembretesPendenciaService,
   );
-  return { service, prisma, assinaturas, auditoria };
+  return { service, prisma, assinaturas, auditoria, pendencias };
 }
 
 describe('LembretesService.executar', () => {
@@ -53,6 +56,27 @@ describe('LembretesService.executar', () => {
       });
     }
     expect(prisma.signatario.findMany).not.toHaveBeenCalled();
+  });
+
+  it('roda os lembretes de pendência no mesmo dia útil e calendário', async () => {
+    const { service, pendencias } = montar({ FERIADOS_EXTRAS: '12-08' });
+    pendencias.executar.mockResolvedValue({ enviados: 2, falhas: 1 });
+
+    expect(await service.executar(QUARTA)).toMatchObject({
+      pendencias: { enviados: 2, falhas: 1 },
+    });
+    const [dia, agora, calendario] = pendencias.executar.mock.calls[0];
+    expect([dia, agora]).toEqual(['2026-11-25', QUARTA]);
+    // O calendário repassado conhece os feriados extras configurados.
+    expect(calendario.ehDiaUtil('2026-12-08')).toBe(false);
+  });
+
+  it('fim de semana e feriado: os lembretes de pendência também não rodam', async () => {
+    const { service, pendencias } = montar();
+
+    await service.executar(new Date('2026-11-28T11:30:00Z'));
+
+    expect(pendencias.executar).not.toHaveBeenCalled();
   });
 
   it('busca quem não assinou, com último contato até 2 dias úteis atrás', async () => {
@@ -110,6 +134,7 @@ describe('LembretesService.executar', () => {
       dia: '2026-11-25',
       enviados: 1,
       falhas: 0,
+      pendencias: { enviados: 0, falhas: 0 },
     });
     expect(prisma.signatario.updateMany).toHaveBeenCalledWith({
       where: { id: 's1', lembreteEnviadoEm: null, assinatura: { is: null } },

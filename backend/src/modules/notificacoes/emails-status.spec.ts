@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  emailLembretePendencia,
   emailProcessoAprovado,
   emailProcessoConcluido,
   emailProcessoPendencia,
@@ -30,6 +31,22 @@ describe('e-mails de mudança de status', () => {
     const { texto } = emailProcessoPendencia({ ...DADOS, motivo: null });
     expect(texto).not.toContain('Motivo informado');
     expect(texto).toContain(DADOS.url);
+  });
+
+  it('lembrete de pendência: data da devolução no fuso do Maranhão, motivo e link', () => {
+    const { assunto, texto } = emailLembretePendencia({
+      ...DADOS,
+      pendenciaEm: new Date('2026-11-24T01:00:00Z'),
+      motivo: 'Apólice vencida.',
+    });
+    expect(assunto).toBe('Lembrete: processo de estágio aguardando correção');
+    // 01:00 UTC de 24/11 ainda é 23/11 em São Luís.
+    expect(texto).toContain('devolvido com pendência em 23/11/2026');
+    expect(texto).toContain('Apólice vencida.');
+    expect(texto).toContain(DADOS.url);
+    expect(
+      emailLembretePendencia({ ...DADOS, pendenciaEm: new Date(), motivo: null }).texto,
+    ).not.toContain('Motivo informado');
   });
 
   it.each([emailProcessoAprovado, emailProcessoConcluido])('%o leva o link', (montar) => {

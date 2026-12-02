@@ -173,9 +173,14 @@ export class ProcessosService {
   // em_analise -> pendencia e aprovado -> pendencia (erro achado depois de
   // aprovar), gravando o motivo na mesma transação. Coordenação.
   // O aviso ao representante sai depois do commit (falha de e-mail não desfaz).
+  // Cada devolução abre uma rodada nova do lembrete de pendência (L67): a
+  // contagem parte de pendenciaEm e o contador volta a zero.
   async apontarPendencia(id: string, dto: ApontarPendenciaDto, usuario: UsuarioAutenticado) {
     const processo = await this.transicionar(id, 'apontar_pendencia', usuario, {
       observacaoAnalise: dto.motivo,
+      pendenciaEm: new Date(),
+      lembretePendenciaEm: null,
+      lembretesPendencia: 0,
     });
     await this.notificacoes.notificarStatus(id, 'pendencia');
     return processo;
@@ -194,7 +199,13 @@ export class ProcessosService {
     id: string,
     acao: AcaoProcesso,
     usuario: UsuarioAutenticado,
-    extras: { observacaoAnalise?: string; enviadoEm?: Date } = {},
+    extras: {
+      observacaoAnalise?: string;
+      enviadoEm?: Date;
+      pendenciaEm?: Date;
+      lembretePendenciaEm?: Date | null;
+      lembretesPendencia?: number;
+    } = {},
     // Checagem extra antes de mudar o status, na mesma transação (ex.: barramento).
     verificar?: (tx: Prisma.TransactionClient, processo: Processo) => Promise<void>,
   ) {

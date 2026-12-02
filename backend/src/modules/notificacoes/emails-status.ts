@@ -47,6 +47,26 @@ export function emailProcessoPendencia(
   };
 }
 
+// Lembrete do cron (L67): o processo segue em pendência sem reenvio.
+export function emailLembretePendencia(
+  dados: DadosEmailStatus & { pendenciaEm: Date; motivo: string | null },
+): Conteudo {
+  return {
+    assunto: 'Lembrete: processo de estágio aguardando correção',
+    texto: [
+      `Olá, ${dados.nome}.`,
+      '',
+      `${identificacao(dados)} foi devolvido com pendência em ${data(dados.pendenciaEm)} ` +
+        'e ainda não foi reenviado à coordenação de estágios da SES-MA.',
+      '',
+      ...(dados.motivo ? ['Motivo informado pela coordenação:', dados.motivo, ''] : []),
+      'Confira os comentários nos documentos, faça as correções e reenvie o processo:',
+      dados.url,
+      ...RODAPE,
+    ].join('\n'),
+  };
+}
+
 export function emailProcessoAprovado(dados: DadosEmailStatus): Conteudo {
   return {
     assunto: 'Processo de estágio aprovado pela SES-MA',
