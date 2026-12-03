@@ -89,12 +89,16 @@ contar "$BACKUP_DATABASE_URL" > "$TRAB/depois.txt"
 log "Restaurando num Postgres descartável"
 IMAGEM="${BACKUP_RESTAURAR_IMAGEM:-postgres:$MAJOR-alpine}"
 docker run -d --name "$RESTAURO" -e POSTGRES_PASSWORD=restauro -p 127.0.0.1:55432:5432 "$IMAGEM" >/dev/null
-for _ in $(seq 1 60); do
-  docker exec "$RESTAURO" pg_isready -U postgres >/dev/null 2>&1 && break
+URL_RESTAURO="postgresql://postgres:restauro@127.0.0.1:55432/postgres"
+# A imagem oficial sobe um servidor temporário para o initdb e reinicia:
+# esperar a conexão de fora do contêiner, não só o pg_isready de dentro.
+PRONTO=0
+for _ in $(seq 1 90); do
+  if psql "$URL_RESTAURO" -XAtc 'SELECT 1' >/dev/null 2>&1; then PRONTO=$((PRONTO + 1)); else PRONTO=0; fi
+  [ "$PRONTO" -ge 3 ] && break
   sleep 1
 done
-URL_RESTAURO="postgresql://postgres:restauro@127.0.0.1:55432/postgres"
-psql "$URL_RESTAURO" -XAtc 'SELECT 1' >/dev/null || falha "Postgres de restauração não subiu"
+[ "$PRONTO" -ge 3 ] || falha "Postgres de restauração não subiu"
 # Sem dono e sem GRANTs: as roles do Neon (ses_app etc.) não existem aqui.
 # Isso só vale para a verificação; a restauração de verdade segue o runbook.
 "$PG_BIN/pg_restore" --no-owner --no-privileges --exit-on-error \
