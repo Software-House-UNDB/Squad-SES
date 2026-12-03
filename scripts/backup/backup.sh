@@ -109,12 +109,12 @@ if ! awk '
   FILENAME == ARGV[2] { d[$1] = $2; next }
   {
     vistos[$1] = 1
-    lo = a[$1] < d[$1] ? a[$1] : d[$1]; hi = a[$1] < d[$1] ? d[$1] : a[$1]
-    if (!($1 in a) || $2 < lo || $2 > hi) { printf "tabela %s: restaurado=%s origem=%s..%s
-", $1, $2, a[$1], d[$1]; erro = 1 }
+    if (!($1 in a) || !($1 in d)) { printf "tabela %s não existe na origem\n", $1; erro = 1; next }
+    lo = a[$1] + 0; hi = d[$1] + 0
+    if (lo > hi) { x = lo; lo = hi; hi = x }
+    if ($2 + 0 < lo || $2 + 0 > hi) { printf "tabela %s: restaurado=%s origem=%s..%s\n", $1, $2, a[$1], d[$1]; erro = 1 }
   }
-  END { for (t in a) if (!(t in vistos)) { printf "tabela %s ausente na restauração
-", t; erro = 1 }; exit erro }
+  END { for (t in a) if (!(t in vistos)) { printf "tabela %s ausente na restauração\n", t; erro = 1 }; exit erro }
 ' "$TRAB/antes.txt" "$TRAB/depois.txt" "$TRAB/restaurado.txt"; then
   falha "contagem de linhas da restauração não confere com a origem"
 fi
