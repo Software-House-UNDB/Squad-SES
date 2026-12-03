@@ -12,7 +12,7 @@ name: Backup diário
 #   DOCS_S3_BUCKET       bucket dos documentos (opcional)
 # Sem BACKUP_DATABASE_URL, o job avisa e termina sem erro.
 #
-# O job "ensaio" roda nos PRs que mexem no backup: sobe um Postgres e um MinIO
+# O job "ensaio" roda nos PRs que mexem no backup: sobe um Postgres e um S3 (SeaweedFS)
 # descartáveis, aplica as migrations, grava dados de exemplo e roda o mesmo
 # script, inclusive baixando e restaurando o arquivo criptografado.
 
@@ -69,7 +69,7 @@ jobs:
         run: bash scripts/backup/backup.sh
 
   ensaio:
-    name: Ensaio do backup (Postgres + MinIO descartáveis)
+    name: Ensaio do backup (Postgres + S3 descartáveis)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -125,7 +125,7 @@ jobs:
           SELECT gen_random_uuid(), criado_por_id, 'CRIAR', 'processo', id::text, '{"ensaio": "ç ã é"}'::jsonb FROM processos;
           SQL
 
-      - name: MinIO com documentos de exemplo
+      - name: S3 local (SeaweedFS) com documentos de exemplo
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
