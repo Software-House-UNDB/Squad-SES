@@ -1,0 +1,165 @@
+name: Backup diário
+
+# L85: backup do banco (Neon) e dos documentos (B2), com restauração conferida
+# a cada execução. O script é scripts/backup/backup.sh; a restauração de
+# verdade e a configuração estão em docs/runbook-backup.md.
+#
+# Secrets do repositório (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  conexão DIRETA (host sem -pooler) com a role dona
+#   BACKUP_PASSPHRASE    senha da criptografia do dump
+#   BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_BUCKET,
+#   BACKUP_S3_KEY_ID, BACKUP_S3_SECRET   bucket de backup no B2
+#   DOCS_S3_BUCKET       bucket dos documentos (opcional)
+# Sem BACKUP_DATABASE_URL, o job avisa e termina sem erro.
+#
+# O job "ensaio" roda nos PRs que mexem no backup: sobe um Postgres e um S3 (SeaweedFS)
+# descartáveis, aplica as migrations, grava dados de exemplo e roda o mesmo
+# script, inclusive baixando e restaurando o arquivo criptografado.
+
+on:
+  schedule:
+    # 06:00 UTC = 03:00 em São Luís, todos os dias.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'scripts/backup/**'
+      - '.github/workflows/backup.yml'
+
+concurrency:
+  group: backup-${{ github.event_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Backup (staging)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+      BACKUP_S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
+      DOCS_S3_BUCKET: ${{ secrets.DOCS_S3_BUCKET }}
+      BACKUP_PREFIXO: staging
+    steps:
+      - name: Secrets configurados?
+        id: cfg
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ]; then
+            echo "::warning::BACKUP_DATABASE_URL não configurado; backup não executado."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ok == 'true'
+
+      - name: Backup
+        if: steps.cfg.outputs.ok == 'true'
+        run: bash scripts/backup/backup.sh
+
+  ensaio:
+    name: Ensaio do backup (Postgres + S3 descartáveis)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ses_ensaio
+      BACKUP_PASSPHRASE: senha-do-ensaio
+      BACKUP_S3_ENDPOINT: http://localhost:9000
+      BACKUP_S3_REGION: us-east-1
+      BACKUP_S3_BUCKET: ses-backup-ensaio
+      BACKUP_S3_KEY_ID: minioadmin
+      BACKUP_S3_SECRET: minioadmin
+      DOCS_S3_BUCKET: ses-docs-ensaio
+      BACKUP_PREFIXO: ensaio
+      DATABASE_URL_MIGRATE: postgresql://postgres:postgres@localhost:5432/ses_ensaio
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ses_ensaio
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ses_ensaio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Banco com as migrations e a role da aplicação
+        run: |
+          npm ci
+          npm run prisma:generate --workspace=backend
+          (cd backend && npx prisma migrate deploy)
+          psql "$DATABASE_URL_MIGRATE" -v ON_ERROR_STOP=1 -f backend/prisma/sql/role-app.sql
+
+      - name: Dados de exemplo
+        run: |
+          psql "$BACKUP_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO usuarios (id, nome, email, senha_hash, perfil, atualizado_em)
+          VALUES (gen_random_uuid(), 'Representante ensaio', 'rep@ensaio.invalid', 'x', 'REPRESENTANTE_UNDB', now());
+          INSERT INTO processos (id, criado_por_id, atualizado_em)
+          SELECT gen_random_uuid(), id, now() FROM usuarios, generate_series(1, 25);
+          INSERT INTO auditoria (id, usuario_id, acao, entidade, entidade_id, dados_depois)
+          SELECT gen_random_uuid(), criado_por_id, 'CRIAR', 'processo', id::text, '{"ensaio": "ç ã é"}'::jsonb FROM processos;
+          SQL
+
+      - name: S3 local (SeaweedFS) com documentos de exemplo
+        run: |
+          # SeaweedFS com o gateway S3 (o mesmo S3 local do projeto). Sem
+          # configuração de identidades, aceita qualquer chave.
+          docker run -d --name s3 -p 9000:8333 chrislusf/seaweedfs server -s3 -s3.port=8333
+          for _ in $(seq 1 60); do curl -s -o /dev/null http://localhost:9000/ && break; sleep 1; done
+          sleep 3
+          export AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin AWS_DEFAULT_REGION=us-east-1
+          aws --endpoint-url http://localhost:9000 s3 mb s3://ses-docs-ensaio
+          aws --endpoint-url http://localhost:9000 s3 mb s3://ses-backup-ensaio
+          mkdir -p docs-ensaio/processos/abc
+          for i in 1 2 3; do echo "%PDF-1.4 documento $i" > "docs-ensaio/processos/abc/doc-$i.pdf"; done
+          aws --endpoint-url http://localhost:9000 s3 cp --recursive docs-ensaio s3://ses-docs-ensaio/
+
+      - name: Backup (mesmo script do agendado)
+        run: bash scripts/backup/backup.sh
+
+      - name: Restauração a partir do bucket (passos do runbook)
+        run: |
+          export AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin AWS_DEFAULT_REGION=us-east-1
+          S3="aws --endpoint-url http://localhost:9000 s3"
+          ARQ="$($S3 ls --recursive s3://ses-backup-ensaio/ensaio/db/ | sort | tail -1 | awk '{print $4}')"
+          echo "último backup: $ARQ"
+          $S3 cp "s3://ses-backup-ensaio/$ARQ" backup.dump.gpg
+          printf '%s' "$BACKUP_PASSPHRASE" > senha
+          gpg --batch --pinentry-mode loopback --passphrase-file senha --decrypt --output backup.dump backup.dump.gpg
+          psql "$DATABASE_URL_MIGRATE" -c 'CREATE DATABASE ses_restaurado'
+          # Mesma instância: as roles (ses_app) existem, então os GRANTs voltam também.
+          /usr/lib/postgresql/16/bin/pg_restore --exit-on-error \
+            --dbname=postgresql://postgres:postgres@localhost:5432/ses_restaurado backup.dump
+          N="$(psql postgresql://postgres:postgres@localhost:5432/ses_restaurado -XAtc 'SELECT count(*) FROM processos')"
+          [ "$N" = 25 ] || { echo "::error::esperava 25 processos, veio $N"; exit 1; }
+          psql postgresql://postgres:postgres@localhost:5432/ses_restaurado -XAtc \
+            "SELECT has_table_privilege('ses_app', 'auditoria', 'INSERT'), has_table_privilege('ses_app', 'auditoria', 'UPDATE')"
+          # Documentos: a cópia tem os mesmos arquivos.
+          $S3 ls --recursive s3://ses-backup-ensaio/ensaio/storage/
+          [ "$($S3 ls --recursive s3://ses-backup-ensaio/ensaio/storage/ | wc -l)" = 3 ]
+          echo "restauração pelo runbook ok"
